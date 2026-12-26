@@ -6,12 +6,14 @@
   or third parties, or with a coverage question is saved as
   `pending_adjuster_review` and escalated automatically.
 - escalate_to_adjuster: always allowed.
+- save_preference: remembers a contact preference across conversations
+  (LangGraph store, namespace ("users", policyholder_id)).
 
 There is deliberately no payout or denial tool.
 
 `policyholder_id` comes from the authenticated session (graph state), never
-from the model, so the agent can only see and file against the caller's own
-policies.
+from the model, so the agent can only see, file against and remember things
+for the caller's own account.
 """
 
 from __future__ import annotations
@@ -20,15 +22,17 @@ from datetime import date
 from typing import Annotated, Any, Literal
 
 from langchain_core.tools import tool
-from langgraph.prebuilt import InjectedState
+from langgraph.prebuilt import InjectedState, InjectedStore
+from langgraph.store.base import BaseStore
 from pydantic import Field
 
 from claims_assistant.config import get_approval_threshold
 from claims_assistant.store import get_store
 
-# Homeowners loss types. Flood and earthquake are normally excluded from
-# homeowners policies (sold separately), so they never match a policy's
-# coverages and those claims always go to an adjuster as a coverage question.
+# Homeowners loss types. Flood is excluded from homeowners policies (it needs a
+# separate flood policy), and earthquake is only covered with an endorsement.
+# A loss type that isn't in the policy's coverages goes to an adjuster as a
+# coverage question.
 LossType = Literal[
     "dwelling",
     "personal_property",
@@ -191,10 +195,10 @@ def escalate_to_adjuster(
     """Hand the conversation to a human adjuster. Always allowed; use it whenever in doubt."""
     store = get_store()
     if claim_id is not None:
-        claim = store.claims.get(claim_id)
+        claim = store.get_claim(claim_id)
         if claim is None or claim["policyholder_id"] != policyholder_id:
             return {"escalated": False, "message": f"Unknown claim_id {claim_id!r}. Retry without claim_id."}
-        claim["status"] = STATUS_PENDING_REVIEW
+        store.mark_claim_pending(claim_id)
 
     esc = store.save_escalation(
         {
@@ -210,6 +214,41 @@ def escalate_to_adjuster(
         "escalation_id": esc["escalation_id"],
         "message": "An adjuster has been notified. Tell the policyholder a person will contact them.",
     }
+
+
+PreferenceKey = Literal["contact_method", "contact_email", "contact_phone", "preferred_name"]
+
+PREFERENCES_NAMESPACE = "users"
+
+
+@tool
+def save_preference(
+    key: Annotated[PreferenceKey, Field(description="Which preference to save")],
+    value: Annotated[
+        str,
+        Field(description="The preference, e.g. 'email' for contact_method, or the email address for contact_email"),
+    ],
+    policyholder_id: Annotated[str, InjectedState("policyholder_id")],
+    store: Annotated[BaseStore, InjectedStore()],
+) -> dict[str, Any]:
+    """Remember a contact preference the policyholder stated, for this and future conversations.
+
+    Use it when they say how they want to be contacted (email, phone, text),
+    give an email or phone number to use, or the name they prefer.
+    """
+    value = value.strip()
+    if not value:
+        return {"saved": False, "message": "Preference value is empty; ask the policyholder again."}
+    store.put((PREFERENCES_NAMESPACE, policyholder_id), key, {"value": value})
+    return {"saved": True, "message": f"Saved {key}. It will be remembered in future conversations."}
+
+
+def load_preferences(store: BaseStore | None, policyholder_id: str) -> dict[str, str]:
+    """All saved preferences for one policyholder, e.g. {"contact_method": "email"}."""
+    if store is None or not policyholder_id:
+        return {}
+    items = store.search((PREFERENCES_NAMESPACE, policyholder_id), limit=50)
+    return {item.key: item.value.get("value", "") for item in items}
 
 
 def _validate(
@@ -233,4 +272,4 @@ def _validate(
     return errors
 
 
-TOOLS = [lookup_policy, create_draft_claim, escalate_to_adjuster]
+TOOLS = [lookup_policy, create_draft_claim, escalate_to_adjuster, save_preference]

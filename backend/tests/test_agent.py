@@ -62,3 +62,51 @@ def test_model_supplied_policyholder_id_is_ignored(fresh_store):
     result = run(script, policyholder_id="PH-002")
     tool_msg = next(m for m in result["messages"] if isinstance(m, ToolMessage))
     assert json.loads(tool_msg.content)["found"] is False
+
+
+class RecordingModel(ScriptedModel):
+    """ScriptedModel that also records the messages (incl. system prompt) it was sent."""
+
+    seen: list = []
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.seen.append(messages)
+        return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+
+def test_saved_preference_is_remembered_in_a_new_thread():
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.store.memory import InMemoryStore
+
+    saver, store = InMemorySaver(), InMemoryStore()
+    model = RecordingModel(messages=iter([
+        # Thread 1: Dana states her preference; the model saves it.
+        AIMessage("", tool_calls=[{"id": "1", "name": "save_preference",
+                                   "args": {"key": "contact_method", "value": "email"}}]),
+        AIMessage("Noted, we'll email you."),
+        # Thread 2: a brand-new conversation.
+        AIMessage("Hi Dana, I'll keep using email."),
+    ]))
+    app = build_graph(model, checkpointer=saver, store=store)
+
+    app.invoke({"messages": [HumanMessage("Please contact me by email.")], "policyholder_id": "PH-003"},
+               {"configurable": {"thread_id": "t1"}})
+    assert store.get(("users", "PH-003"), "contact_method").value == {"value": "email"}
+
+    app.invoke({"messages": [HumanMessage("Hi again")], "policyholder_id": "PH-003"},
+               {"configurable": {"thread_id": "t2"}})
+    system_prompt = model.seen[-1][0].content
+    assert "contact_method: email" in system_prompt
+    assert len(model.seen[-1]) == 2  # system + "Hi again": no history from thread 1
+
+
+def test_preferences_are_per_policyholder():
+    from langgraph.store.memory import InMemoryStore
+
+    store = InMemoryStore()
+    store.put(("users", "PH-003"), "contact_method", {"value": "email"})
+    model = RecordingModel(messages=iter([AIMessage("Hello")]))
+    build_graph(model, store=store).invoke(
+        {"messages": [HumanMessage("hi")], "policyholder_id": "PH-001"}
+    )
+    assert "contact_method" not in model.seen[-1][0].content

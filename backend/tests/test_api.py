@@ -48,8 +48,47 @@ def test_identity_header_is_required():
     assert c.post("/chat", json={"message": "hi"}).status_code == 422
 
 
-def test_chat_page_is_served():
+def test_health():
+    r = client([]).get("/health")
+    assert r.json() == {"status": "ok", "database": False}
+
+
+def test_cors_allows_the_frontend_origin_only(monkeypatch):
+    monkeypatch.setenv("FRONTEND_ORIGINS", "https://claims-web.example.com")
     c = client([])
-    r = c.get("/")
-    assert r.status_code == 200
-    assert "fetch(\"/chat\"" in r.text
+    preflight = {
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,x-policyholder-id",
+    }
+    ok = c.options("/chat", headers={"Origin": "https://claims-web.example.com", **preflight})
+    assert ok.status_code == 200
+    assert ok.headers["access-control-allow-origin"] == "https://claims-web.example.com"
+
+    bad = c.options("/chat", headers={"Origin": "https://evil.example.com", **preflight})
+    assert "access-control-allow-origin" not in bad.headers
+
+
+def test_conversation_and_owner_survive_a_restart():
+    # Two app instances sharing one checkpointer = a backend restart with Postgres.
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.store.memory import InMemoryStore
+
+    saver, store = InMemorySaver(), InMemoryStore()
+    headers = {"X-Policyholder-Id": "PH-003"}
+
+    before = TestClient(create_app(ScriptedModel(messages=iter([AIMessage("Which policy?")])), saver, store))
+    tid = before.post("/chat", json={"message": "My roof leaked."}, headers=headers).json()["thread_id"]
+
+    after = TestClient(create_app(ScriptedModel(messages=iter([AIMessage("Got it.")])), saver, store))
+    history = after.get(f"/chat/{tid}", headers=headers).json()["messages"]
+    assert history == [
+        {"role": "user", "content": "My roof leaked."},
+        {"role": "assistant", "content": "Which policy?"},
+    ]
+    assert after.get(f"/chat/{tid}", headers={"X-Policyholder-Id": "PH-001"}).status_code == 403
+    assert after.post("/chat", json={"message": "x", "thread_id": tid},
+                      headers={"X-Policyholder-Id": "PH-001"}).status_code == 403
+
+
+def test_unknown_thread_history_is_404():
+    assert client([]).get("/chat/nope", headers={"X-Policyholder-Id": "PH-001"}).status_code == 404

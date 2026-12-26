@@ -40,6 +40,24 @@ def get_approval_threshold() -> float:
     return value
 
 
+def get_database_url() -> str | None:
+    """Neon Postgres connection string. Unset or empty means use in-memory data
+    (tests and offline demos)."""
+    load_dotenv()
+    return os.getenv("DATABASE_URL", "").strip() or None
+
+
+# Next.js dev server (npm run dev) on both spellings of localhost.
+DEFAULT_FRONTEND_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
+
+
+def get_frontend_origins() -> list[str]:
+    """Browser origins allowed to call the API (CORS). Comma-separated."""
+    load_dotenv()
+    raw = os.getenv("FRONTEND_ORIGINS", "").strip() or DEFAULT_FRONTEND_ORIGINS
+    return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+
+
 def load_settings() -> Settings:
     load_dotenv()
     return Settings(

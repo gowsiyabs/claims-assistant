@@ -1,0 +1,72 @@
+-- claims-assistant business tables. Safe to run more than once.
+-- LangGraph's own tables (checkpoints*, store*) are created separately by
+-- PostgresSaver.setup() and PostgresStore.setup() when the backend starts.
+
+create table if not exists policy_forms (
+    form_code       text primary key,              -- e.g. HO-3
+    name            text not null,
+    description     text not null,
+    covered_perils  text[] not null
+);
+
+create table if not exists endorsements (
+    code            text primary key,              -- e.g. HO 04 54
+    name            text not null,
+    description     text not null,
+    adds_perils     text[] not null default '{}'   -- perils this endorsement adds to the form
+);
+
+create table if not exists policies (
+    policy_number    text primary key,
+    policyholder_id  text not null,
+    holder_name      text not null,
+    property_address text not null,
+    form_code        text not null references policy_forms (form_code),
+    status           text not null check (status in ('active', 'lapsed', 'cancelled')),
+    effective_date   date not null,
+    expiry_date      date not null,
+    deductible_usd   numeric(12, 2) not null
+);
+
+create index if not exists policies_policyholder_idx on policies (policyholder_id);
+
+-- Which endorsements are attached to which policy (many-to-many).
+create table if not exists policy_endorsements (
+    policy_number    text not null references policies (policy_number) on delete cascade,
+    endorsement_code text not null references endorsements (code),
+    primary key (policy_number, endorsement_code)
+);
+
+create sequence if not exists claim_seq;
+
+create table if not exists claims (
+    claim_id                text primary key default ('CLM-' || lpad(nextval('claim_seq')::text, 6, '0')),
+    policyholder_id         text not null,
+    policy_number           text not null references policies (policy_number),
+    loss_date               date not null,
+    loss_type               text not null,
+    location                text not null,
+    description             text not null,
+    estimated_loss_usd      numeric(12, 2) not null,
+    injuries_or_third_party boolean not null,
+    contact_phone           text not null,
+    contact_email           text,
+    status                  text not null check (status in ('draft', 'pending_adjuster_review')),
+    review_reasons          text[] not null default '{}',
+    created_at              timestamptz not null default now()
+);
+
+create index if not exists claims_policyholder_idx on claims (policyholder_id);
+
+create sequence if not exists escalation_seq;
+
+create table if not exists escalations (
+    escalation_id   text primary key default ('ESC-' || lpad(nextval('escalation_seq')::text, 6, '0')),
+    policyholder_id text not null,
+    claim_id        text references claims (claim_id),
+    reason          text not null,
+    all_reasons     text[],
+    summary         text not null,
+    source          text not null check (source in ('agent', 'system')),
+    created_at      timestamptz not null default now()
+);

@@ -37,21 +37,34 @@ def claim_args(**overrides):
 
 def test_agent_has_no_payout_or_denial_tool():
     names = {t.name for t in TOOLS}
-    assert names == {"lookup_policy", "create_draft_claim", "escalate_to_adjuster"}
+    assert names == {"lookup_policy", "create_draft_claim", "escalate_to_adjuster", "save_preference"}
 
 
-def test_model_cannot_set_policyholder_id():
+def test_model_cannot_set_policyholder_id_or_store():
     for t in TOOLS:
-        assert "policyholder_id" not in t.tool_call_schema.model_json_schema()["properties"]
+        props = t.tool_call_schema.model_json_schema()["properties"]
+        assert "policyholder_id" not in props
+        assert "store" not in props
 
 
 # --- lookup_policy (read-only) -------------------------------------------
 
 def test_lookup_own_policy():
-    result = lookup_policy.invoke({"policy_number": "home-2002", "policyholder_id": "PH-001"})
+    result = lookup_policy.invoke({"policy_number": "home-2001", "policyholder_id": "PH-001"})
     assert result["found"] is True
-    assert "theft" in result["policy"]["coverages"]
-    assert "water_damage" not in result["policy"]["coverages"]
+    policy = result["policy"]
+    assert policy["property_address"] == "12 Elm St, Springfield, IL 62704"
+    assert policy["form"].startswith("HO-3")
+    assert "water_damage" in policy["coverages"]
+    assert "earthquake" not in policy["coverages"]  # no earthquake endorsement
+
+
+def test_endorsement_adds_coverage():
+    result = lookup_policy.invoke({"policy_number": "HOME-3001", "policyholder_id": "PH-003"})
+    policy = result["policy"]
+    assert policy["holder_name"] == "Dana Whitfield"
+    assert "HO 04 54 Earthquake" in policy["endorsements"]
+    assert "earthquake" in policy["coverages"]
 
 
 def test_lookup_other_persons_policy_looks_like_not_found(fresh_store):
@@ -107,16 +120,26 @@ def test_lapsed_policy_is_saved_for_review_not_rejected(fresh_store):
     assert fresh_store.claims[result["claim_id"]]["review_reasons"] == ["coverage_question"]
 
 
-def test_loss_type_not_on_policy_goes_to_review():
-    result = create_draft_claim.invoke(claim_args(loss_type="theft"))
-    assert result["status"] == "pending_adjuster_review"
-
-
 @pytest.mark.parametrize("loss_type", ["flood", "earthquake"])
-def test_flood_and_earthquake_always_go_to_review(fresh_store, loss_type):
+def test_loss_not_on_policy_goes_to_review(fresh_store, loss_type):
+    # HOME-2001 has no flood cover (never on homeowners) and no earthquake endorsement.
     result = create_draft_claim.invoke(claim_args(loss_type=loss_type))
     assert result["status"] == "pending_adjuster_review"
     assert fresh_store.claims[result["claim_id"]]["review_reasons"] == ["coverage_question"]
+
+
+def test_earthquake_with_endorsement_is_a_normal_draft():
+    result = create_draft_claim.invoke(
+        claim_args(policy_number="HOME-3001", policyholder_id="PH-003", loss_type="earthquake")
+    )
+    assert result["status"] == "draft"
+
+
+def test_flood_is_never_covered_even_with_endorsements():
+    result = create_draft_claim.invoke(
+        claim_args(policy_number="HOME-3001", policyholder_id="PH-003", loss_type="flood")
+    )
+    assert result["status"] == "pending_adjuster_review"
 
 
 def test_auto_loss_types_are_rejected():
@@ -167,3 +190,27 @@ def test_escalate_rejects_other_persons_claim(fresh_store):
     )
     assert result["escalated"] is False
     assert fresh_store.claims[claim_id]["status"] == "draft"
+
+
+# --- save_preference (long-term memory) ------------------------------------
+
+def test_save_preference_uses_session_namespace():
+    from langgraph.store.memory import InMemoryStore
+
+    from claims_assistant.tools import load_preferences, save_preference
+
+    store = InMemoryStore()
+    result = save_preference.invoke(
+        {"key": "contact_method", "value": " email ", "policyholder_id": "PH-003", "store": store}
+    )
+    assert result["saved"] is True
+    assert store.get(("users", "PH-003"), "contact_method").value == {"value": "email"}
+    assert load_preferences(store, "PH-003") == {"contact_method": "email"}
+    assert load_preferences(store, "PH-001") == {}  # other policyholders see nothing
+
+
+def test_save_preference_only_allows_known_keys():
+    from claims_assistant.tools import save_preference
+
+    allowed = save_preference.tool_call_schema.model_json_schema()["properties"]["key"]["enum"]
+    assert set(allowed) == {"contact_method", "contact_email", "contact_phone", "preferred_name"}

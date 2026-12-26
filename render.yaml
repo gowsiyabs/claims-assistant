@@ -1,0 +1,42 @@
+# Render Blueprint: New -> Blueprint -> pick this repo.
+# Values marked `sync: false` are entered in the Render dashboard (never committed).
+services:
+  # Backend: FastAPI + LangGraph, free web service, same region as Neon (AWS US East / Ohio).
+  - type: web
+    name: claims-assistant-api
+    runtime: python
+    plan: free
+    region: ohio
+    rootDir: backend
+    buildCommand: pip install .
+    startCommand: uvicorn claims_assistant.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: GLM_API_KEY
+        sync: false
+      - key: DATABASE_URL          # Neon pooled connection string
+        sync: false
+      - key: FRONTEND_ORIGINS      # the static site's URL, e.g. https://claims-assistant-web.onrender.com
+        sync: false
+      - key: GLM_BASE_URL
+        value: https://api.z.ai/api/paas/v4/
+      - key: GLM_MODEL
+        value: glm-4.6
+      - key: APPROVAL_THRESHOLD_USD
+        value: "5000"
+
+  # Frontend: Next.js + Tailwind, built as a static export (out/) and served as a static site.
+  # NEXT_PUBLIC_API_URL is baked in at build time, so redeploy after changing it.
+  - type: web
+    name: claims-assistant-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: out
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_API_URL   # the backend's URL, e.g. https://claims-assistant-api.onrender.com
+        sync: false

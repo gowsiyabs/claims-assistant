@@ -11,6 +11,8 @@ dependencies = [
     "pydantic>=2.0",
     "fastapi>=0.115",
     "uvicorn>=0.30",
+    "psycopg[binary,pool]>=3.2",
+    "langgraph-checkpoint-postgres>=3.0",
 ]
 
 [project.optional-dependencies]
@@ -27,7 +29,7 @@ build-backend = "setuptools.build_meta"
 packages = ["claims_assistant"]
 
 [tool.setuptools.package-data]
-claims_assistant = ["static/*"]
+claims_assistant = ["sql/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
