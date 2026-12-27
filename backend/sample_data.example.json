@@ -1,0 +1,14 @@
+{
+  "_comment": "Copy to sample_data.json (git ignores it) and replace these placeholders. db_init loads it into Neon; without DATABASE_URL the app loads it into memory. Registration checks last_name + date_of_birth + the ZIP at the end of property_address, so keep the real file private. form_code: HO-3 or HO-5. endorsements: any of 'HO 04 54' (earthquake), 'HO 04 61' (scheduled property), 'HO 04 95' (water back-up). status: active, lapsed or cancelled.",
+  "policyholders": [
+    {"policyholder_id": "PH-001", "first_name": "Alex", "last_name": "Example", "date_of_birth": "1990-01-01"}
+  ],
+  "policies": [
+    {
+      "policy_number": "HOME-0001", "policyholder_id": "PH-001", "holder_name": "Alex Example",
+      "property_address": "1 Example St, Anytown, IL 00000", "form_code": "HO-3", "status": "active",
+      "effective_date": "2026-01-01", "expiry_date": "2026-12-31", "deductible_usd": 1000.0,
+      "endorsements": []
+    }
+  ]
+}

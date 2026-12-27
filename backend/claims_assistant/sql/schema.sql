@@ -16,6 +16,38 @@ create table if not exists endorsements (
     adds_perils     text[] not null default '{}'   -- perils this endorsement adds to the form
 );
 
+-- The people who hold policies. Registration checks last name and date of
+-- birth against this table (and the ZIP against the policy's address).
+create table if not exists policyholders (
+    policyholder_id text primary key,              -- e.g. PH-001
+    first_name      text not null,
+    last_name       text not null,
+    date_of_birth   date not null
+);
+
+-- Login accounts. One per policyholder. Passwords and security answers are
+-- stored only as Argon2 hashes.
+create table if not exists users (
+    user_id               bigint generated always as identity primary key,
+    username              text not null,
+    password_hash         text not null,
+    role                  text not null default 'user',  -- only 'user' today; room for staff roles later
+    policyholder_id       text unique,                   -- set for role 'user'
+    security_q1           text not null,                 -- question id, see auth.SECURITY_QUESTIONS
+    security_a1_hash      text not null,
+    security_q2           text not null,
+    security_a2_hash      text not null,
+    token_version         integer not null default 0,    -- bumped on password reset: signs out old logins
+    failed_logins         integer not null default 0,
+    login_locked_until    timestamptz,
+    failed_resets         integer not null default 0,
+    reset_locked_until    timestamptz,
+    created_at            timestamptz not null default now()
+);
+
+-- Usernames are unique ignoring case ("Dana" and "dana" are the same user).
+create unique index if not exists users_username_lower_idx on users (lower(username));
+
 create table if not exists policies (
     policy_number    text primary key,
     policyholder_id  text not null,

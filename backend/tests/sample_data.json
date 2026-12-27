@@ -1,0 +1,34 @@
+{
+  "_comment": "Test-only people and policies. Used by pytest, never loaded into Neon or a running app.",
+  "policyholders": [
+    {"policyholder_id": "PH-001", "first_name": "Priya", "last_name": "Raman", "date_of_birth": "1986-04-12"},
+    {"policyholder_id": "PH-002", "first_name": "Sam", "last_name": "Okafor", "date_of_birth": "1979-09-03"},
+    {"policyholder_id": "PH-003", "first_name": "Dana", "last_name": "Whitfield", "date_of_birth": "1991-01-27"}
+  ],
+  "policies": [
+    {
+      "policy_number": "HOME-2001", "policyholder_id": "PH-001", "holder_name": "Priya Raman",
+      "property_address": "12 Elm St, Springfield, IL 62704", "form_code": "HO-3", "status": "active",
+      "effective_date": "2026-03-01", "expiry_date": "2027-02-28", "deductible_usd": 1000.0,
+      "endorsements": []
+    },
+    {
+      "policy_number": "HOME-2002", "policyholder_id": "PH-001", "holder_name": "Priya Raman",
+      "property_address": "48 Lakeview Rd, Lake Geneva, WI 53147", "form_code": "HO-3", "status": "active",
+      "effective_date": "2026-01-01", "expiry_date": "2026-12-31", "deductible_usd": 2500.0,
+      "endorsements": ["HO 04 95"]
+    },
+    {
+      "policy_number": "HOME-2003", "policyholder_id": "PH-002", "holder_name": "Sam Okafor",
+      "property_address": "7 Birch Ave, Columbus, OH 43215", "form_code": "HO-3", "status": "lapsed",
+      "effective_date": "2025-06-01", "expiry_date": "2026-05-31", "deductible_usd": 1000.0,
+      "endorsements": []
+    },
+    {
+      "policy_number": "HOME-3001", "policyholder_id": "PH-003", "holder_name": "Dana Whitfield",
+      "property_address": "1408 Sierra Vista Ln, Pasadena, CA 91105", "form_code": "HO-5", "status": "active",
+      "effective_date": "2026-07-01", "expiry_date": "2027-06-30", "deductible_usd": 1500.0,
+      "endorsements": ["HO 04 54", "HO 04 61"]
+    }
+  ]
+}

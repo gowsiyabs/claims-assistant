@@ -2,22 +2,31 @@
 
     python -m claims_assistant.db_init
 
+People and policies come from backend/sample_data.json, which git ignores
+(copy sample_data.example.json to start). Policy forms and endorsements come
+from store.py.
+
 Safe to run more than once: tables use IF NOT EXISTS, and sample rows are
-upserted, so editing the sample data in store.py and re-running updates them.
-Claims and escalations are never touched.
+upserted, so editing sample_data.json and re-running updates them.
+Claims, escalations and existing user accounts are never touched.
+
+If DEMO_PASSWORD, DEMO_SECURITY_ANSWER_1 and DEMO_SECURITY_ANSWER_2 are set,
+it also creates the demo logins "priya" (PH-001) and "sam" (PH-002). Dana
+(PH-003) is left for you to register through the sign-up page.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from claims_assistant.config import ConfigError, get_database_url
-from claims_assistant.store import ENDORSEMENTS, POLICY_FORMS, SAMPLE_POLICIES
+from claims_assistant.store import ENDORSEMENTS, POLICY_FORMS, load_sample_data, sample_data_path
 
 SCHEMA_SQL = Path(__file__).parent / "sql" / "schema.sql"
 
 
-def init_db(pool) -> None:
+def init_db(pool, data: dict) -> None:
     with pool.connection() as conn, conn.transaction():
         conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
 
@@ -45,7 +54,19 @@ def init_db(pool) -> None:
                 (code, e["name"], e["description"], e["adds_perils"]),
             )
 
-        for p in SAMPLE_POLICIES:
+        for h in data["policyholders"]:
+            conn.execute(
+                """
+                insert into policyholders (policyholder_id, first_name, last_name, date_of_birth)
+                values (%(policyholder_id)s, %(first_name)s, %(last_name)s, %(date_of_birth)s)
+                on conflict (policyholder_id) do update
+                set first_name = excluded.first_name, last_name = excluded.last_name,
+                    date_of_birth = excluded.date_of_birth
+                """,
+                h,
+            )
+
+        for p in data["policies"]:
             conn.execute(
                 """
                 insert into policies (policy_number, policyholder_id, holder_name, property_address,
@@ -72,6 +93,17 @@ def main() -> None:
     if not get_database_url():
         raise SystemExit("DATABASE_URL is not set. Add your Neon connection string to backend/.env.")
 
+    path = sample_data_path()
+    if not path.exists():
+        raise SystemExit(
+            f"{path} not found. Copy sample_data.example.json to sample_data.json and fill in "
+            "your demo people and policies (git ignores it)."
+        )
+    try:
+        data = load_sample_data(path)
+    except ValueError as exc:
+        raise SystemExit(f"Sample data error: {exc}") from None
+
     from claims_assistant.db import get_pool, get_repo
 
     try:
@@ -79,12 +111,29 @@ def main() -> None:
     except ConfigError as exc:
         raise SystemExit(f"Config error: {exc}") from None
 
-    init_db(pool)
+    init_db(pool, data)
+
+    password = os.getenv("DEMO_PASSWORD", "").strip()
+    if password:
+        from claims_assistant.auth import seed_demo_users
+
+        try:
+            created = seed_demo_users(
+                get_repo(), password,
+                os.getenv("DEMO_SECURITY_ANSWER_1", ""), os.getenv("DEMO_SECURITY_ANSWER_2", ""),
+            )
+        except ValueError as exc:
+            raise SystemExit(f"Demo accounts not created: {exc}") from None
+        print("Demo logins created:", ", ".join(created) if created else "none (they already exist)")
+    else:
+        print("DEMO_PASSWORD not set, so no demo logins were created.")
 
     with pool.connection() as conn:
         counts = conn.execute(
             """
             select (select count(*) from policy_forms) as policy_forms,
+                   (select count(*) from policyholders) as policyholders,
+                   (select count(*) from users) as users,
                    (select count(*) from endorsements) as endorsements,
                    (select count(*) from policies) as policies,
                    (select count(*) from policy_endorsements) as policy_endorsements,
@@ -94,10 +143,9 @@ def main() -> None:
         ).fetchone()
     print("Tables ready:", ", ".join(f"{k}={v}" for k, v in counts.items()))
 
-    dana = get_repo().get_policy("HOME-3001")
-    print("\nDana's policy (HOME-3001):")
-    for key, value in dana.to_public_dict().items():
-        print(f"  {key:16} {value}")
+    print(f"\nLoaded from {path}:")
+    for p in data["policies"]:
+        print(f"  {p['policy_number']:10} {p['policyholder_id']}  {p['holder_name']:16} {p['form_code']}  {p['status']}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Neon Postgres: connection pool, the Postgres claims repo, and LangGraph persistence.
 
 One connection pool is shared by three users:
-- PostgresRepo: policies, claims, escalations (our tables, see sql/schema.sql)
+- PostgresRepo: policies, claims, escalations, policyholders, users (our tables, see sql/schema.sql)
 - PostgresSaver: conversation checkpoints (short-term memory, per thread_id)
 - PostgresStore: long-term memory across threads (namespace ("users", policyholder_id))
 """
@@ -12,7 +12,7 @@ import atexit
 from typing import Any
 
 from claims_assistant.config import ConfigError, get_database_url
-from claims_assistant.store import Policy, merge_perils
+from claims_assistant.store import UPDATABLE_USER_FIELDS, Policy, UserExistsError, merge_perils
 
 _pool = None
 _repo = None
@@ -76,7 +76,7 @@ def make_persistence() -> tuple[Any, Any]:
     return InMemorySaver(), InMemoryStore()
 
 
-_POLICY_SQL = """
+_POLICY_SQL_TEMPLATE = """
 select p.*,
        f.name as form_name,
        f.covered_perils,
@@ -89,9 +89,32 @@ from policies p
 join policy_forms f on f.form_code = p.form_code
 left join policy_endorsements pe on pe.policy_number = p.policy_number
 left join endorsements e on e.code = pe.endorsement_code
-where p.policy_number = %s
+where {where}
 group by p.policy_number, f.form_code
+order by p.policy_number
 """
+
+
+_POLICY_SQL = _POLICY_SQL_TEMPLATE.format(where="p.policy_number = %s")
+_POLICIES_FOR_HOLDER_SQL = _POLICY_SQL_TEMPLATE.format(where="p.policyholder_id = %s")
+
+
+def _policy_from_row(row: dict[str, Any]) -> Policy:
+    endorsements = row["endorsements"]
+    return Policy(
+        policy_number=row["policy_number"],
+        policyholder_id=row["policyholder_id"],
+        holder_name=row["holder_name"],
+        property_address=row["property_address"],
+        form_code=row["form_code"],
+        form_name=row["form_name"],
+        status=row["status"],
+        effective_date=row["effective_date"],
+        expiry_date=row["expiry_date"],
+        deductible_usd=float(row["deductible_usd"]),
+        endorsements=[{"code": e["code"], "name": e["name"]} for e in endorsements],
+        coverages=merge_perils(row["covered_perils"], [e["adds_perils"] for e in endorsements]),
+    )
 
 
 class PostgresRepo:
@@ -103,23 +126,7 @@ class PostgresRepo:
     def get_policy(self, policy_number: str) -> Policy | None:
         with self.pool.connection() as conn:
             row = conn.execute(_POLICY_SQL, (policy_number.strip().upper(),)).fetchone()
-        if row is None:
-            return None
-        endorsements = row["endorsements"]
-        return Policy(
-            policy_number=row["policy_number"],
-            policyholder_id=row["policyholder_id"],
-            holder_name=row["holder_name"],
-            property_address=row["property_address"],
-            form_code=row["form_code"],
-            form_name=row["form_name"],
-            status=row["status"],
-            effective_date=row["effective_date"],
-            expiry_date=row["expiry_date"],
-            deductible_usd=float(row["deductible_usd"]),
-            endorsements=[{"code": e["code"], "name": e["name"]} for e in endorsements],
-            coverages=merge_perils(row["covered_perils"], [e["adds_perils"] for e in endorsements]),
-        )
+        return _policy_from_row(row) if row else None
 
     def save_claim(self, claim: dict[str, Any]) -> dict[str, Any]:
         with self.pool.connection() as conn:
@@ -165,6 +172,60 @@ class PostgresRepo:
     def list_escalations(self) -> list[dict[str, Any]]:
         with self.pool.connection() as conn:
             return conn.execute("select * from escalations order by created_at").fetchall()
+
+
+    # --- Policyholders and login accounts ---------------------------------
+
+    def get_policyholder(self, policyholder_id: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "select * from policyholders where policyholder_id = %s", (policyholder_id,)
+            ).fetchone()
+
+    def list_policies(self, policyholder_id: str) -> list[Policy]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(_POLICIES_FOR_HOLDER_SQL, (policyholder_id,)).fetchall()
+        return [_policy_from_row(r) for r in rows]
+
+    def create_user(self, user: dict[str, Any]) -> dict[str, Any]:
+        from psycopg import errors
+
+        try:
+            with self.pool.connection() as conn:
+                return conn.execute(
+                    """
+                    insert into users (username, password_hash, policyholder_id,
+                                       security_q1, security_a1_hash, security_q2, security_a2_hash)
+                    values (%(username)s, %(password_hash)s, %(policyholder_id)s,
+                            %(security_q1)s, %(security_a1_hash)s, %(security_q2)s, %(security_a2_hash)s)
+                    returning *
+                    """,
+                    user,
+                ).fetchone()
+        except errors.UniqueViolation as exc:
+            constraint = exc.diag.constraint_name or ""
+            raise UserExistsError("username" if "username" in constraint else "policyholder") from None
+
+    def get_user(self, user_id: int) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute("select * from users where user_id = %s", (user_id,)).fetchone()
+
+    def get_user_by_username(self, username: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "select * from users where lower(username) = lower(%s)", (username,)
+            ).fetchone()
+
+    def update_user(self, user_id: int, fields: dict[str, Any]) -> None:
+        unknown = set(fields) - UPDATABLE_USER_FIELDS
+        if unknown:
+            raise ValueError(f"Cannot update {sorted(unknown)}")
+        if not fields:
+            return
+        # Column names come from the allow-list above, never from input.
+        assignments = ", ".join(f"{name} = %({name})s" for name in fields)
+        with self.pool.connection() as conn:
+            conn.execute(f"update users set {assignments} where user_id = %(user_id)s", {**fields, "user_id": user_id})
 
 
 def get_repo() -> PostgresRepo:

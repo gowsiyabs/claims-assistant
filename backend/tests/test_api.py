@@ -6,6 +6,7 @@ from langchain_core.messages import AIMessage
 
 from claims_assistant.api import create_app
 from claims_assistant.store import reset_store
+from tests.auth_helpers import auth_headers
 from tests.test_agent import ScriptedModel
 
 
@@ -25,7 +26,7 @@ def test_chat_runs_tools_and_keeps_the_conversation(fresh_store):
         AIMessage("Found your home policy. When did it happen?"),
         AIMessage("Thanks, noted."),
     ])
-    headers = {"X-Policyholder-Id": "PH-001"}
+    headers = auth_headers(c, "PH-001")
 
     first = c.post("/chat", json={"message": "Pipe burst. HOME-2001."}, headers=headers)
     assert first.status_code == 200
@@ -38,14 +39,29 @@ def test_chat_runs_tools_and_keeps_the_conversation(fresh_store):
 
 def test_other_policyholder_cannot_use_the_thread():
     c = client([AIMessage("Hello")])
-    tid = c.post("/chat", json={"message": "hi"}, headers={"X-Policyholder-Id": "PH-001"}).json()["thread_id"]
-    r = c.post("/chat", json={"message": "show history", "thread_id": tid}, headers={"X-Policyholder-Id": "PH-002"})
+    priya, sam = auth_headers(c, "PH-001"), auth_headers(c, "PH-002")
+    tid = c.post("/chat", json={"message": "hi"}, headers=priya).json()["thread_id"]
+    r = c.post("/chat", json={"message": "show history", "thread_id": tid}, headers=sam)
     assert r.status_code == 403
+    assert c.get(f"/chat/{tid}", headers=sam).status_code == 403
 
 
-def test_identity_header_is_required():
+def test_sign_in_is_required():
     c = client([AIMessage("Hello")])
-    assert c.post("/chat", json={"message": "hi"}).status_code == 422
+    assert c.post("/chat", json={"message": "hi"}).status_code == 401
+    assert c.get("/chat/anything").status_code == 401
+    assert c.get("/records").status_code == 401
+    # The old demo header no longer identifies anyone.
+    assert c.post("/chat", json={"message": "hi"}, headers={"X-Policyholder-Id": "PH-001"}).status_code == 401
+
+
+def test_records_show_only_your_own():
+    store = reset_store()
+    store.save_claim({"policyholder_id": "PH-001", "policy_number": "HOME-2001", "status": "draft"})
+    store.save_claim({"policyholder_id": "PH-002", "policy_number": "HOME-2003", "status": "draft"})
+    c = client([])
+    claims = c.get("/records", headers=auth_headers(c, "PH-001")).json()["claims"]
+    assert [x["policyholder_id"] for x in claims] == ["PH-001"]
 
 
 def test_health():
@@ -58,7 +74,7 @@ def test_cors_allows_the_frontend_origin_only(monkeypatch):
     c = client([])
     preflight = {
         "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "content-type,x-policyholder-id",
+        "Access-Control-Request-Headers": "content-type,authorization",
     }
     ok = c.options("/chat", headers={"Origin": "https://claims-web.example.com", **preflight})
     assert ok.status_code == 200
@@ -74,9 +90,9 @@ def test_conversation_and_owner_survive_a_restart():
     from langgraph.store.memory import InMemoryStore
 
     saver, store = InMemorySaver(), InMemoryStore()
-    headers = {"X-Policyholder-Id": "PH-003"}
 
     before = TestClient(create_app(ScriptedModel(messages=iter([AIMessage("Which policy?")])), saver, store))
+    headers = auth_headers(before, "PH-003")
     tid = before.post("/chat", json={"message": "My roof leaked."}, headers=headers).json()["thread_id"]
 
     after = TestClient(create_app(ScriptedModel(messages=iter([AIMessage("Got it.")])), saver, store))
@@ -85,10 +101,11 @@ def test_conversation_and_owner_survive_a_restart():
         {"role": "user", "content": "My roof leaked."},
         {"role": "assistant", "content": "Which policy?"},
     ]
-    assert after.get(f"/chat/{tid}", headers={"X-Policyholder-Id": "PH-001"}).status_code == 403
-    assert after.post("/chat", json={"message": "x", "thread_id": tid},
-                      headers={"X-Policyholder-Id": "PH-001"}).status_code == 403
+    priya = auth_headers(after, "PH-001")
+    assert after.get(f"/chat/{tid}", headers=priya).status_code == 403
+    assert after.post("/chat", json={"message": "x", "thread_id": tid}, headers=priya).status_code == 403
 
 
 def test_unknown_thread_history_is_404():
-    assert client([]).get("/chat/nope", headers={"X-Policyholder-Id": "PH-001"}).status_code == 404
+    c = client([])
+    assert c.get("/chat/nope", headers=auth_headers(c, "PH-001")).status_code == 404

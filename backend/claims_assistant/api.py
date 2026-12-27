@@ -3,15 +3,17 @@
     uvicorn claims_assistant.api:app --reload
 
 Endpoints:
+    POST /auth/register, /auth/login, /auth/forgot-password/questions, /auth/reset-password
+    GET  /auth/security-questions, /me     (see auth.py)
     POST /chat               send one message, get the agent's reply
     GET  /chat/{thread_id}   messages so far in a conversation (to redraw the page)
-    GET  /records            claims and escalations created so far (demo only)
+    GET  /records            the signed-in policyholder's claims and escalations
     GET  /health             for Render's health check
 
-Identity: in production the policyholder id comes from your login system
-(a session cookie or JWT). This demo takes it from the X-Policyholder-Id
-header so you can switch between policyholders. Either way it is set by the
-server, never by the model (see agent.ClaimState).
+Identity: every chat call needs `Authorization: Bearer <token>` from
+/auth/login. The policyholder id is read from that token on the server and
+put into the graph state; it never comes from the browser or the model (see
+agent.ClaimState).
 
 Persistence: with DATABASE_URL set, conversations (checkpointer) and saved
 preferences (store) live in Neon Postgres and survive restarts. Without it,
@@ -23,14 +25,19 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 from claims_assistant.agent import build_graph
-from claims_assistant.config import get_database_url, get_frontend_origins
+from claims_assistant.auth import Auth, seed_demo_users
+from claims_assistant.config import get_database_url, get_frontend_origins, get_jwt_secret, get_token_minutes
 from claims_assistant.store import get_store
 
 
@@ -56,9 +63,6 @@ class ChatHistory(BaseModel):
     messages: list[ChatMessage]
 
 
-POLICYHOLDER_HEADER = Header(description="Authenticated policyholder (demo: PH-001, PH-002, PH-003)")
-
-
 def create_app(
     llm: BaseChatModel | None = None,
     checkpointer: Any | None = None,
@@ -78,14 +82,29 @@ def create_app(
         store = default_store if store is None else store
 
     graph = build_graph(llm, checkpointer=checkpointer, store=store)
+    auth = Auth(get_jwt_secret(), get_token_minutes())
+    _seed_demo_users_in_memory()
 
     app = FastAPI(title="Claims Assistant API")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_frontend_origins(),
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "X-Policyholder-Id"],
+        allow_headers=["Content-Type", "Authorization"],
     )
+
+    # Attempt limits per IP for the auth routes. One limiter per app, so
+    # each test starts with fresh counts. On Render, uvicorn's --proxy-headers
+    # makes the client IP the real one, not Render's proxy.
+    limiter = Limiter(key_func=get_remote_address)
+    app.state.limiter = limiter
+
+    @app.exception_handler(RateLimitExceeded)
+    def too_many_requests(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+        return JSONResponse({"detail": "Too many attempts. Wait a minute and try again."}, status_code=429)
+
+    app.include_router(auth.router(limiter))
+    POLICYHOLDER = Depends(auth.current_policyholder)
 
     def config_for(thread_id: str) -> dict:
         return {"configurable": {"thread_id": thread_id}}
@@ -111,12 +130,12 @@ def create_app(
         return {"status": "ok", "database": bool(get_database_url())}
 
     @app.post("/chat", response_model=ChatResponse)
-    def chat(req: ChatRequest, x_policyholder_id: str = POLICYHOLDER_HEADER) -> ChatResponse:
+    def chat(req: ChatRequest, policyholder_id: str = POLICYHOLDER) -> ChatResponse:
         thread_id = req.thread_id or str(uuid.uuid4())
-        check_owner(thread_id, x_policyholder_id)
+        check_owner(thread_id, policyholder_id)
 
         result = graph.invoke(
-            {"messages": [HumanMessage(req.message)], "policyholder_id": x_policyholder_id},
+            {"messages": [HumanMessage(req.message)], "policyholder_id": policyholder_id},
             config_for(thread_id),
         )
         last = result["messages"][-1]
@@ -124,8 +143,8 @@ def create_app(
         return ChatResponse(thread_id=thread_id, reply=str(reply))
 
     @app.get("/chat/{thread_id}", response_model=ChatHistory)
-    def history(thread_id: str, x_policyholder_id: str = POLICYHOLDER_HEADER) -> ChatHistory:
-        if not check_owner(thread_id, x_policyholder_id):
+    def history(thread_id: str, policyholder_id: str = POLICYHOLDER) -> ChatHistory:
+        if not check_owner(thread_id, policyholder_id):
             raise HTTPException(status_code=404, detail="No conversation with that id.")
         messages = []
         for m in graph.get_state(config_for(thread_id)).values.get("messages", []):
@@ -137,12 +156,32 @@ def create_app(
         return ChatHistory(thread_id=thread_id, messages=messages)
 
     @app.get("/records")
-    def records() -> dict:
-        """Demo only: shows what the agent created. A real system would not expose this."""
+    def records(policyholder_id: str = POLICYHOLDER) -> dict:
+        """The signed-in policyholder's own claims and escalations."""
         repo = get_store()
-        return {"claims": repo.list_claims(), "escalations": repo.list_escalations()}
+        return {
+            "claims": [c for c in repo.list_claims() if c["policyholder_id"] == policyholder_id],
+            "escalations": [e for e in repo.list_escalations() if e["policyholder_id"] == policyholder_id],
+        }
 
     return app
+
+
+def _seed_demo_users_in_memory() -> None:
+    """Without a database, users vanish on restart, so recreate the demo
+    accounts on start-up when DEMO_PASSWORD is set. With Neon, they are
+    created once by `python -m claims_assistant.db_init`."""
+    import os
+
+    password = os.getenv("DEMO_PASSWORD", "").strip()
+    if get_database_url() or not password:
+        return
+    seed_demo_users(
+        get_store(),
+        password,
+        os.getenv("DEMO_SECURITY_ANSWER_1", ""),
+        os.getenv("DEMO_SECURITY_ANSWER_2", ""),
+    )
 
 
 def __getattr__(name: str):

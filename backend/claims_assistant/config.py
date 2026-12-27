@@ -58,6 +58,32 @@ def get_frontend_origins() -> list[str]:
     return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
 
 
+def get_jwt_secret() -> str:
+    """Key that signs login tokens. Anyone who has it can sign in as anyone,
+    so it lives only in .env / the Render dashboard."""
+    load_dotenv()
+    secret = os.getenv("JWT_SECRET", "").strip()
+    if len(secret) < 32:
+        raise ConfigError(
+            "JWT_SECRET is not set or shorter than 32 characters. Generate one with: "
+            'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+        )
+    return secret
+
+
+def get_token_minutes() -> int:
+    """How long a login lasts before the user must sign in again."""
+    load_dotenv()
+    raw = os.getenv("JWT_EXPIRE_MINUTES", "480").strip()
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ConfigError(f"JWT_EXPIRE_MINUTES must be a whole number, got {raw!r}") from exc
+    if value <= 0:
+        raise ConfigError("JWT_EXPIRE_MINUTES must be positive")
+    return value
+
+
 def load_settings() -> Settings:
     load_dotenv()
     return Settings(
