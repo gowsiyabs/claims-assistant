@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Private demo people and policies (see backend/sample_data.example.json)
+backend/sample_data.json
+
 CA-HO5_comprehensive_form.md
 policy_docs/
 

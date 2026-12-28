@@ -1,17 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { Composer } from "@/components/Composer";
+import { Logo } from "@/components/forms";
 import { MessageBubble, TypingIndicator } from "@/components/MessageBubble";
 import { StatusBar } from "@/components/StatusBar";
 import { useChat } from "@/hooks/useChat";
-import { POLICYHOLDERS, SUGGESTED_PROMPTS } from "@/lib/policyholders";
+import type { Me, PolicySummary } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { SUGGESTED_PROMPTS } from "@/lib/prompts";
 
-export function ChatApp() {
-  const [policyholderId, setPolicyholderId] = useState(POLICYHOLDERS[0].id);
-  const policyholder = POLICYHOLDERS.find((p) => p.id === policyholderId) ?? POLICYHOLDERS[0];
-  const { loading, sending, threadId, messages, notice, send, newChat } = useChat(policyholderId);
+// "1 Main St, Springfield, IL 62701" -> "Springfield, IL · HO-3" (+ status if not active)
+function policyLabel(p: PolicySummary): string {
+  const place = p.property_address.split(",").slice(1).join(",").replace(/\s*\d{5}(-\d{4})?\s*$/, "").trim();
+  return [place || p.property_address, p.form_code, p.status !== "active" ? p.status : null].filter(Boolean).join(" · ");
+}
+
+export function ChatApp({ token, me }: { token: string; me: Me }) {
+  const { signOut } = useAuth();
+  const policyholderId = me.policyholder_id ?? "";
+  const { loading, sending, threadId, messages, notice, send, newChat } = useChat(token, policyholderId);
+  const initials = `${me.first_name[0] ?? ""}${me.last_name[0] ?? ""}`.toUpperCase() || me.username[0].toUpperCase();
 
   // Keep the newest message in view.
   const endRef = useRef<HTMLDivElement>(null);
@@ -23,15 +33,11 @@ export function ChatApp() {
 
   return (
     <div className="flex h-dvh flex-col bg-zinc-50 dark:bg-zinc-950">
-      {/* Header: title, signed-in policyholder, new chat */}
+      {/* Header: title, signed-in policyholder, new chat, sign out */}
       <header className="border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/80">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm" aria-hidden>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-5 w-5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m3 10.5 9-7 9 7V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
-              </svg>
-            </div>
+            <Logo />
             <div>
               <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">Claims Assistant</h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">Homeowners claims, filed in one conversation</p>
@@ -39,25 +45,16 @@ export function ChatApp() {
           </div>
 
           <div className="flex items-center gap-2">
-            <label htmlFor="policyholder" className="sr-only">
-              Signed in as
-            </label>
-            <div className="flex items-center gap-2 rounded-xl bg-zinc-100 py-1 pr-1 pl-1 dark:bg-zinc-800">
+            <div
+              className="flex items-center gap-2 rounded-xl bg-zinc-100 py-1 pr-3 pl-1 dark:bg-zinc-800"
+              title={`Signed in as ${me.username}`}
+            >
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-xs font-semibold text-zinc-700 shadow-sm dark:bg-zinc-700 dark:text-zinc-100">
-                {policyholder.initials}
+                {initials}
               </span>
-              <select
-                id="policyholder"
-                value={policyholderId}
-                onChange={(e) => setPolicyholderId(e.target.value)}
-                className="max-w-[15rem] cursor-pointer bg-transparent pr-1 text-sm font-medium text-zinc-800 outline-none dark:text-zinc-100"
-              >
-                {POLICYHOLDERS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.id})
-                  </option>
-                ))}
-              </select>
+              <span className="max-w-[12rem] truncate text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                {me.first_name} {me.last_name}
+              </span>
             </div>
             <button
               type="button"
@@ -67,17 +64,25 @@ export function ChatApp() {
             >
               New chat
             </button>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="rounded-xl px-3 py-2 text-sm font-medium text-zinc-600 ring-1 ring-zinc-200 transition hover:bg-zinc-100 dark:text-zinc-300 dark:ring-zinc-700 dark:hover:bg-zinc-800"
+            >
+              Sign out
+            </button>
           </div>
         </div>
 
         {/* The signed-in policyholder's policies */}
         <div className="mx-auto flex max-w-3xl flex-wrap gap-2 px-4 pb-3">
-          {policyholder.policies.map((p) => (
+          {me.policies.map((p) => (
             <span
-              key={p.number}
+              key={p.policy_number}
               className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
             >
-              <span className="font-mono font-medium text-zinc-800 dark:text-zinc-100">{p.number}</span> · {p.label}
+              <span className="font-mono font-medium text-zinc-800 dark:text-zinc-100">{p.policy_number}</span> ·{" "}
+              {policyLabel(p)}
             </span>
           ))}
         </div>
@@ -97,7 +102,7 @@ export function ChatApp() {
           {empty && (
             <div className="mt-8 flex flex-col items-center text-center">
               <h2 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">
-                Hi {policyholder.name.split(" ")[0]}, what happened?
+                Hi {me.first_name}, what happened?
               </h2>
               <p className="mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
                 Tell me about the damage and I&apos;ll file the claim with you. Bigger or complex claims go to a

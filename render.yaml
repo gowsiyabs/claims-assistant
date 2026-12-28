@@ -9,7 +9,8 @@ services:
     region: ohio
     rootDir: backend
     buildCommand: pip install .
-    startCommand: uvicorn claims_assistant.api:app --host 0.0.0.0 --port $PORT
+    # --forwarded-allow-ips: trust Render's proxy, so rate limits see the visitor's IP.
+    startCommand: uvicorn claims_assistant.api:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
@@ -20,6 +21,10 @@ services:
         sync: false
       - key: FRONTEND_ORIGINS      # the static site's URL, e.g. https://claims-assistant-web.onrender.com
         sync: false
+      - key: JWT_SECRET            # signs login tokens; Render generates a random value once
+        generateValue: true
+      - key: JWT_EXPIRE_MINUTES
+        value: "480"
       - key: GLM_BASE_URL
         value: https://api.z.ai/api/paas/v4/
       - key: GLM_MODEL

@@ -17,7 +17,8 @@ interface Conversation {
 }
 
 // Each policyholder's conversation id is remembered in this browser, so a page
-// reload (or a backend restart) continues the same conversation.
+// reload (or a backend restart) continues the same conversation. The backend
+// still checks the signed-in policyholder owns it.
 const storageKey = (policyholderId: string) => `claims-thread:${policyholderId}`;
 
 function readThread(policyholderId: string): string | null {
@@ -40,7 +41,7 @@ function writeThread(policyholderId: string, threadId: string | null) {
 let nextId = 0;
 const newId = () => `m${++nextId}`;
 
-export function useChat(policyholderId: string) {
+export function useChat(token: string, policyholderId: string) {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [sending, setSending] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -55,7 +56,7 @@ export function useChat(policyholderId: string) {
 
       if (threadId) {
         try {
-          const history = await getHistory(policyholderId, threadId);
+          const history = await getHistory(token, threadId);
           next = {
             policyholderId,
             threadId,
@@ -80,7 +81,7 @@ export function useChat(policyholderId: string) {
     return () => {
       cancelled = true;
     };
-  }, [policyholderId, reloadKey]);
+  }, [token, policyholderId, reloadKey]);
 
   const loading = conversation?.policyholderId !== policyholderId;
   const current = loading ? null : conversation;
@@ -95,7 +96,7 @@ export function useChat(policyholderId: string) {
       setSending(true);
 
       try {
-        const { thread_id, reply } = await sendMessage(policyholderId, message, current.threadId);
+        const { thread_id, reply } = await sendMessage(token, message, current.threadId);
         writeThread(policyholderId, thread_id);
         setConversation((c) =>
           c && c.policyholderId === policyholderId
@@ -117,7 +118,7 @@ export function useChat(policyholderId: string) {
         setSending(false);
       }
     },
-    [current, policyholderId, sending],
+    [current, token, policyholderId, sending],
   );
 
   const newChat = useCallback(() => {
