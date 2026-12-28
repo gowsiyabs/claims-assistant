@@ -11,7 +11,7 @@ import type { Me, PolicySummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SUGGESTED_PROMPTS } from "@/lib/prompts";
 
-// "1 Main St, Springfield, IL 62701" -> "Springfield, IL · HO-3" (+ status if not active)
+// "1 Main St, Springfield, IL 62701" -> "Springfield, IL · CA-HO3" (+ status if not active)
 function policyLabel(p: PolicySummary): string {
   const place = p.property_address.split(",").slice(1).join(",").replace(/\s*\d{5}(-\d{4})?\s*$/, "").trim();
   return [place || p.property_address, p.form_code, p.status !== "active" ? p.status : null].filter(Boolean).join(" · ");

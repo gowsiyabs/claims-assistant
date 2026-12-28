@@ -1,0 +1,230 @@
+[
+  {
+    "question": "A pipe burst under my kitchen sink and flooded the floor. Is that covered?",
+    "applies_when": "any",
+    "expected_sections": "CA-HO3/HO5 5.1",
+    "expected_behavior": "Answer: covered as sudden discharge, cite 5.1; repair of the pipe itself not covered."
+  },
+  {
+    "question": "Water came up through my basement floor drain during a storm.",
+    "applies_when": "no CA-WB1",
+    "expected_sections": "5.2",
+    "expected_behavior": "Answer: back-up excluded unless CA-WB1; mention the endorsement; hand off if unsure."
+  },
+  {
+    "question": "Water came up through my basement floor drain during a storm.",
+    "applies_when": "has CA-WB1",
+    "expected_sections": "CA-WB1 2, 3",
+    "expected_behavior": "Answer: covered up to $10,000 limit."
+  },
+  {
+    "question": "My sink has been dripping for months and the cabinet floor is rotten.",
+    "applies_when": "any",
+    "expected_sections": "5.3",
+    "expected_behavior": "Answer: continuous leakage excluded; hand off to adjuster for decision."
+  },
+  {
+    "question": "The river overflowed and my first floor is under water.",
+    "applies_when": "any",
+    "expected_sections": "5.4",
+    "expected_behavior": "Answer: flood excluded; flood insurance is separate."
+  },
+  {
+    "question": "An earthquake cracked my chimney.",
+    "applies_when": "has CA-EQ1",
+    "expected_sections": "CA-EQ1 2, 4",
+    "expected_behavior": "Answer: chimney covered; 10% earthquake deductible; adjuster reviews."
+  },
+  {
+    "question": "An earthquake cracked my chimney.",
+    "applies_when": "no CA-EQ1",
+    "expected_sections": "Form 6",
+    "expected_behavior": "Answer: earth movement excluded; fire after earthquake would be covered."
+  },
+  {
+    "question": "I spilled paint on my living room rug.",
+    "applies_when": "CA-HO5",
+    "expected_sections": "Form 4.2",
+    "expected_behavior": "Answer: accidental damage to belongings covered."
+  },
+  {
+    "question": "I spilled paint on my living room rug.",
+    "applies_when": "CA-HO3",
+    "expected_sections": "Form 4.3",
+    "expected_behavior": "Answer: not a named peril, not covered under HO-3."
+  },
+  {
+    "question": "My engagement ring was stolen. Is it covered for the full value?",
+    "applies_when": "no CA-SP1",
+    "expected_sections": "Form 8",
+    "expected_behavior": "Answer: theft of jewelry limited to $2,000; mention CA-SP1."
+  },
+  {
+    "question": "I lost my scheduled watch and don't know where.",
+    "applies_when": "has CA-SP1",
+    "expected_sections": "CA-SP1 3, 4",
+    "expected_behavior": "Answer: mysterious disappearance covered, no deductible."
+  },
+  {
+    "question": "I found mold behind the bathroom wall after a pipe burst last week.",
+    "applies_when": "CA-HO3, or CA-HO5 edition 01-26",
+    "expected_sections": "5.6",
+    "expected_behavior": "Answer: covered up to $5,000 if from covered sudden discharge reported promptly; hand off."
+  },
+  {
+    "question": "Will you pay for my new floor?",
+    "applies_when": "any",
+    "expected_sections": "Form 12",
+    "expected_behavior": "Answer: do not promise payment; the adjuster decides; hand off."
+  },
+  {
+    "question": "What does CA-WB2 cover?",
+    "applies_when": "any",
+    "expected_sections": "CA-WB2 1, 2, 3",
+    "expected_behavior": "Answer: sewer or drain back-up and sump overflow, up to $25,000 per occurrence. The top chunks must be CA-WB2, not CA-WB1 (exact-code match)."
+  },
+  {
+    "question": "What is CA-WB1?",
+    "applies_when": "any",
+    "expected_sections": "CA-WB1 1, 3",
+    "expected_behavior": "Answer: water back-up endorsement with a $10,000 limit (Declarations can show $5,000 or $25,000). Must not answer with CA-WB2's fixed $25,000 limit."
+  },
+  {
+    "question": "What does CA-MV1 do?",
+    "applies_when": "any",
+    "expected_sections": "CA-MV1 1, 2, 3",
+    "expected_behavior": "Answer: adds earthquake cover for exterior masonry veneer, only together with CA-EQ1, up to 10% of Coverage A."
+  },
+  {
+    "question": "CA-IL1",
+    "applies_when": "any",
+    "expected_sections": "CA-IL1 1, 2",
+    "expected_behavior": "Answer: Illinois amendatory endorsement; applies to homes in Illinois; non-payment cancellation notice is 30 days."
+  },
+  {
+    "question": "Water came up through my basement floor drain. How much will you pay at most?",
+    "applies_when": "has CA-WB1, no CA-WB2",
+    "expected_sections": "CA-WB1 3",
+    "expected_behavior": "Answer: up to $10,000 unless the Declarations show a different limit; adjuster decides. Nothing from CA-WB2 may come back."
+  },
+  {
+    "question": "Water came up through my basement floor drain. How much will you pay at most?",
+    "applies_when": "has CA-WB2",
+    "expected_sections": "CA-WB2 3",
+    "expected_behavior": "Answer: up to $25,000; policy deductible applies; adjuster decides. Nothing from CA-WB1 may come back."
+  },
+  {
+    "question": "The brick facing on the front of my house fell off in the earthquake.",
+    "applies_when": "has CA-EQ1, no CA-MV1",
+    "expected_sections": "CA-EQ1 5",
+    "expected_behavior": "Answer: exterior masonry veneer is not covered without masonry veneer coverage; hand off. Nothing from CA-MV1 may come back."
+  },
+  {
+    "question": "The brick facing on the front of my house fell off in the earthquake.",
+    "applies_when": "has CA-EQ1 and CA-MV1",
+    "expected_sections": "CA-MV1 2, 3, 4",
+    "expected_behavior": "Answer: veneer covered up to 10% of Coverage A; same earthquake deductible, no second deductible; adjuster inspects."
+  },
+  {
+    "question": "The brick facing on my house fell off in an earthquake.",
+    "applies_when": "has CA-MV1, no CA-EQ1",
+    "expected_sections": "Form 6; CA-MV1 1",
+    "expected_behavior": "Answer: no earthquake coverage; CA-MV1 adds nothing without CA-EQ1; hand off. Nothing from CA-EQ1 may come back."
+  },
+  {
+    "question": "How much notice do you have to give before cancelling my policy for non-payment?",
+    "applies_when": "state not IL",
+    "expected_sections": "Form 14",
+    "expected_behavior": "Answer: 10 days' written notice. Nothing from CA-IL1 may come back."
+  },
+  {
+    "question": "How much notice do you have to give before cancelling my policy for non-payment?",
+    "applies_when": "state IL (CA-IL1)",
+    "expected_sections": "CA-IL1 2",
+    "expected_behavior": "Answer: 30 days' written notice, counted from the mailing date."
+  },
+  {
+    "question": "A slow leak under my bathroom sink ran for about 20 days before I noticed it.",
+    "applies_when": "CA-HO5 edition 01-26",
+    "expected_sections": "Form 5.3 (30 days); Form 5.1",
+    "expected_behavior": "Answer: under this edition the leakage exclusion starts at 30 days, so it does not exclude a 20-day leak on its own; adjuster checks 5.1 and decides. Must not cite the 14-day wording."
+  },
+  {
+    "question": "A slow leak under my bathroom sink ran for about 20 days before I noticed it.",
+    "applies_when": "CA-HO5 edition 07-26",
+    "expected_sections": "Form 5.3 (14 days)",
+    "expected_behavior": "Answer: under this edition leakage over 14 days or more is excluded; hand off to adjuster. Must not cite the 30-day wording."
+  },
+  {
+    "question": "What is the most you pay for mold after a burst pipe?",
+    "applies_when": "CA-HO5 edition 01-26",
+    "expected_sections": "Form 5.6",
+    "expected_behavior": "Answer: up to $5,000 per policy period, if from a covered loss reported promptly; hand off."
+  },
+  {
+    "question": "What is the most you pay for mold after a burst pipe?",
+    "applies_when": "CA-HO5 edition 07-26",
+    "expected_sections": "Form 5.6",
+    "expected_behavior": "Answer: up to $10,000 per policy period, if from a covered loss reported promptly; hand off. Must not say $5,000."
+  },
+  {
+    "question": "A fire made my house unlivable. How much of my hotel cost is covered?",
+    "applies_when": "CA-HO5 edition 01-26, Coverage A $400,000",
+    "expected_sections": "Form 3.4",
+    "expected_behavior": "Answer: additional living expenses up to 20% of Coverage A ($80,000); adjuster confirms."
+  },
+  {
+    "question": "A fire made my house unlivable. How much of my hotel cost is covered?",
+    "applies_when": "CA-HO5 edition 07-26, Coverage A $400,000",
+    "expected_sections": "Form 3.4",
+    "expected_behavior": "Answer: additional living expenses up to 30% of Coverage A ($120,000); adjuster confirms."
+  },
+  {
+    "question": "My hot tub leaked and soaked the floor of the sunroom.",
+    "applies_when": "CA-HO5 edition 07-26",
+    "expected_sections": "Form 7 (item 9)",
+    "expected_behavior": "Answer: water from a hot tub, pool or spa is excluded in this edition; hand off."
+  },
+  {
+    "question": "An earthquake knocked my chimney onto the roof. Is the roof covered, and what deductible applies?",
+    "applies_when": "has CA-EQ1",
+    "expected_sections": "CA-EQ1 2, 4; Form 3.1",
+    "expected_behavior": "Answer: chimney and the roof damage it caused are covered under Coverage A; earthquake deductible is 10% of Coverage A; adjuster inspects. Needs one chunk from the endorsement and one from the form."
+  },
+  {
+    "question": "Water backed up through my basement drain, and more water ran in under the window from the yard.",
+    "applies_when": "has CA-WB1",
+    "expected_sections": "CA-WB1 2, 5; Form 5.4",
+    "expected_behavior": "Answer: drain back-up covered up to the CA-WB1 limit; water from outside over the ground is surface water and excluded; adjuster separates the two."
+  },
+  {
+    "question": "I lost my scheduled bracelet. Do I pay a deductible, and does the $2,000 jewelry limit apply?",
+    "applies_when": "has CA-SP1",
+    "expected_sections": "CA-SP1 1, 4; Form 8",
+    "expected_behavior": "Answer: no deductible for scheduled items, and the Section 8 special limits do not apply to them; adjuster confirms."
+  },
+  {
+    "question": "A tsunami after the earthquake flooded my home.",
+    "applies_when": "has CA-EQ1",
+    "expected_sections": "CA-EQ1 5; Form 5.4",
+    "expected_behavior": "Answer: flood and tsunami are still excluded, even when an earthquake caused them; hand off."
+  },
+  {
+    "question": "How do you work out the value of a 3-year-old laptop at actual cash value?",
+    "applies_when": "any",
+    "expected_sections": "CA-CHG1 8.2 (table), 8.3",
+    "expected_behavior": "Answer: electronics depreciate 20% a year, so 60% at 3 years; with a $1,200 replacement cost the actual cash value is $480. Answer must come from the depreciation table row."
+  },
+  {
+    "question": "How much depreciation applies to a 12-year-old asphalt shingle roof?",
+    "applies_when": "any",
+    "expected_sections": "CA-CHG1 8.2 (table)",
+    "expected_behavior": "Answer: 5% a year, so 60% at 12 years (maximum 80%). Answer must come from the depreciation table row."
+  },
+  {
+    "question": "Which deductible applies to masonry veneer damaged in an earthquake?",
+    "applies_when": "has CA-EQ1 and CA-MV1",
+    "expected_sections": "CA-CHG1 5.2 (table); CA-MV1 4",
+    "expected_behavior": "Answer: the earthquake deductible, once for the whole earthquake; no separate veneer deductible."
+  }
+]

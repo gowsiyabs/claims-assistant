@@ -21,7 +21,7 @@ def claim_args(**overrides):
     args = {
         "policy_number": "HOME-2001",
         "loss_date": "2026-12-10",
-        "loss_type": "water_damage",
+        "loss_type": "water_sudden_discharge",
         "location": "12 Elm St, Springfield",
         "description": "Burst pipe under the kitchen sink flooded the floor.",
         "estimated_loss_usd": 2400,
@@ -37,7 +37,7 @@ def claim_args(**overrides):
 
 def test_agent_has_no_payout_or_denial_tool():
     names = {t.name for t in TOOLS}
-    assert names == {"lookup_policy", "create_draft_claim", "escalate_to_adjuster", "save_preference"}
+    assert names == {"lookup_policy", "search_policy_wording", "create_draft_claim", "escalate_to_adjuster", "save_preference"}
 
 
 def test_model_cannot_set_policyholder_id_or_store():
@@ -54,8 +54,8 @@ def test_lookup_own_policy():
     assert result["found"] is True
     policy = result["policy"]
     assert policy["property_address"] == "12 Elm St, Springfield, IL 62704"
-    assert policy["form"].startswith("HO-3")
-    assert "water_damage" in policy["coverages"]
+    assert policy["form"].startswith("CA-HO3")
+    assert "water_sudden_discharge" in policy["coverages"]
     assert "earthquake" not in policy["coverages"]  # no earthquake endorsement
 
 
@@ -63,7 +63,7 @@ def test_endorsement_adds_coverage():
     result = lookup_policy.invoke({"policy_number": "HOME-3001", "policyholder_id": "PH-003"})
     policy = result["policy"]
     assert policy["holder_name"] == "Dana Whitfield"
-    assert "HO 04 54 Earthquake" in policy["endorsements"]
+    assert "CA-EQ1 Earthquake" in policy["endorsements"]
     assert "earthquake" in policy["coverages"]
 
 
@@ -113,7 +113,7 @@ def test_injury_or_third_party_goes_to_review():
 def test_lapsed_policy_is_saved_for_review_not_rejected(fresh_store):
     result = create_draft_claim.invoke(
         claim_args(policy_number="HOME-2003", policyholder_id="PH-002",
-                   loss_type="water_damage", loss_date="2026-12-01")
+                   loss_type="water_sudden_discharge", loss_date="2026-12-01")
     )
     assert result["created"] is True
     assert result["status"] == "pending_adjuster_review"

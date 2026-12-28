@@ -6,8 +6,8 @@
 # Private demo people and policies (see backend/sample_data.example.json)
 backend/sample_data.json
 
-CA-HO5_comprehensive_form.md
-policy_docs/
+# Stray copy of policy_docs/CA-HO5_comprehensive_form.md
+/CA-HO5_comprehensive_form.md
 
 # Python
 __pycache__/

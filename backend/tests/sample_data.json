@@ -8,27 +8,27 @@
   "policies": [
     {
       "policy_number": "HOME-2001", "policyholder_id": "PH-001", "holder_name": "Priya Raman",
-      "property_address": "12 Elm St, Springfield, IL 62704", "form_code": "HO-3", "status": "active",
-      "effective_date": "2026-03-01", "expiry_date": "2027-02-28", "deductible_usd": 1000.0,
-      "endorsements": []
+      "property_address": "12 Elm St, Springfield, IL 62704", "form_code": "CA-HO3", "form_edition": "01-26",
+      "status": "active", "effective_date": "2026-03-01", "expiry_date": "2027-02-28",
+      "deductible_usd": 1000.0, "coverage_a_usd": 300000.0, "endorsements": ["CA-IL1"]
     },
     {
       "policy_number": "HOME-2002", "policyholder_id": "PH-001", "holder_name": "Priya Raman",
-      "property_address": "48 Lakeview Rd, Lake Geneva, WI 53147", "form_code": "HO-3", "status": "active",
-      "effective_date": "2026-01-01", "expiry_date": "2026-12-31", "deductible_usd": 2500.0,
-      "endorsements": ["HO 04 95"]
+      "property_address": "48 Lakeview Rd, Lake Geneva, WI 53147", "form_code": "CA-HO3", "form_edition": "01-26",
+      "status": "active", "effective_date": "2026-01-01", "expiry_date": "2026-12-31",
+      "deductible_usd": 2500.0, "coverage_a_usd": 250000.0, "endorsements": ["CA-WB1"]
     },
     {
       "policy_number": "HOME-2003", "policyholder_id": "PH-002", "holder_name": "Sam Okafor",
-      "property_address": "7 Birch Ave, Columbus, OH 43215", "form_code": "HO-3", "status": "lapsed",
-      "effective_date": "2025-06-01", "expiry_date": "2026-05-31", "deductible_usd": 1000.0,
-      "endorsements": []
+      "property_address": "7 Birch Ave, Columbus, OH 43215", "form_code": "CA-HO3", "form_edition": "01-26",
+      "status": "lapsed", "effective_date": "2025-06-01", "expiry_date": "2026-05-31",
+      "deductible_usd": 1000.0, "coverage_a_usd": 220000.0, "endorsements": []
     },
     {
       "policy_number": "HOME-3001", "policyholder_id": "PH-003", "holder_name": "Dana Whitfield",
-      "property_address": "1408 Sierra Vista Ln, Pasadena, CA 91105", "form_code": "HO-5", "status": "active",
-      "effective_date": "2026-07-01", "expiry_date": "2027-06-30", "deductible_usd": 1500.0,
-      "endorsements": ["HO 04 54", "HO 04 61"]
+      "property_address": "1408 Sierra Vista Ln, Pasadena, CA 91105", "form_code": "CA-HO5", "form_edition": "07-26",
+      "status": "active", "effective_date": "2026-07-01", "expiry_date": "2027-06-30",
+      "deductible_usd": 1500.0, "coverage_a_usd": 400000.0, "endorsements": ["CA-EQ1", "CA-SP1"]
     }
   ]
 }
