@@ -12,7 +12,7 @@ import atexit
 from typing import Any
 
 from claims_assistant.config import ConfigError, get_database_url
-from claims_assistant.store import UPDATABLE_USER_FIELDS, Policy, UserExistsError, merge_perils
+from claims_assistant.store import UPDATABLE_USER_FIELDS, Policy, UserExistsError, build_policy
 
 _pool = None
 _repo = None
@@ -78,43 +78,24 @@ def make_persistence() -> tuple[Any, Any]:
 
 _POLICY_SQL_TEMPLATE = """
 select p.*,
-       f.name as form_name,
-       f.covered_perils,
-       coalesce(
-           json_agg(json_build_object('code', e.code, 'name', e.name, 'adds_perils', e.adds_perils)
-                    order by e.code) filter (where e.code is not null),
-           '[]'
-       ) as endorsements
+       coalesce(array_agg(pe.endorsement_code order by pe.endorsement_code)
+                filter (where pe.endorsement_code is not null), '{{}}') as endorsements
 from policies p
-join policy_forms f on f.form_code = p.form_code
 left join policy_endorsements pe on pe.policy_number = p.policy_number
-left join endorsements e on e.code = pe.endorsement_code
 where {where}
-group by p.policy_number, f.form_code
+group by p.policy_number
 order by p.policy_number
 """
 
 
 _POLICY_SQL = _POLICY_SQL_TEMPLATE.format(where="p.policy_number = %s")
 _POLICIES_FOR_HOLDER_SQL = _POLICY_SQL_TEMPLATE.format(where="p.policyholder_id = %s")
+_ALL_POLICIES_SQL = _POLICY_SQL_TEMPLATE.format(where="true")
 
 
 def _policy_from_row(row: dict[str, Any]) -> Policy:
-    endorsements = row["endorsements"]
-    return Policy(
-        policy_number=row["policy_number"],
-        policyholder_id=row["policyholder_id"],
-        holder_name=row["holder_name"],
-        property_address=row["property_address"],
-        form_code=row["form_code"],
-        form_name=row["form_name"],
-        status=row["status"],
-        effective_date=row["effective_date"],
-        expiry_date=row["expiry_date"],
-        deductible_usd=float(row["deductible_usd"]),
-        endorsements=[{"code": e["code"], "name": e["name"]} for e in endorsements],
-        coverages=merge_perils(row["covered_perils"], [e["adds_perils"] for e in endorsements]),
-    )
+    # Names, perils and edition defaults come from the catalog, the same as in memory.
+    return build_policy(row)
 
 
 class PostgresRepo:
@@ -185,6 +166,12 @@ class PostgresRepo:
     def list_policies(self, policyholder_id: str) -> list[Policy]:
         with self.pool.connection() as conn:
             rows = conn.execute(_POLICIES_FOR_HOLDER_SQL, (policyholder_id,)).fetchall()
+        return [_policy_from_row(r) for r in rows]
+
+    def list_all_policies(self) -> list[Policy]:
+        """Every policy (the RAG ingest builds a declarations page for each)."""
+        with self.pool.connection() as conn:
+            rows = conn.execute(_ALL_POLICIES_SQL).fetchall()
         return [_policy_from_row(r) for r in rows]
 
     def create_user(self, user: dict[str, Any]) -> dict[str, Any]:

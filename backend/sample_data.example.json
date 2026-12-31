@@ -1,14 +1,14 @@
 {
-  "_comment": "Copy to sample_data.json (git ignores it) and replace these placeholders. db_init loads it into Neon; without DATABASE_URL the app loads it into memory. Registration checks last_name + date_of_birth + the ZIP at the end of property_address, so keep the real file private. form_code: HO-3 or HO-5. endorsements: any of 'HO 04 54' (earthquake), 'HO 04 61' (scheduled property), 'HO 04 95' (water back-up). status: active, lapsed or cancelled.",
+  "_comment": "Copy to sample_data.json (git ignores it) and replace these placeholders. db_init loads it into Neon; without DATABASE_URL the app loads it into memory. Registration checks last_name + date_of_birth + the ZIP at the end of property_address, so keep the real file private. Codes come from policy_docs/seed_forms_endorsements.json. form_code: CA-HO3 or CA-HO5. form_edition: optional; left out, it is the edition in effect when the policy period starts (CA-HO5: 01-26 before 2026-07-01, 07-26 from then). endorsements: any of CA-EQ1, CA-SP1, CA-WB1 or CA-WB2 (not both), CA-MV1. CA-IL1 is added by itself for Illinois addresses. coverage_a_usd: optional dwelling limit. status: active, lapsed or cancelled.",
   "policyholders": [
     {"policyholder_id": "PH-001", "first_name": "Alex", "last_name": "Example", "date_of_birth": "1990-01-01"}
   ],
   "policies": [
     {
       "policy_number": "HOME-0001", "policyholder_id": "PH-001", "holder_name": "Alex Example",
-      "property_address": "1 Example St, Anytown, IL 00000", "form_code": "HO-3", "status": "active",
-      "effective_date": "2026-01-01", "expiry_date": "2026-12-31", "deductible_usd": 1000.0,
-      "endorsements": []
+      "property_address": "1 Example St, Anytown, IL 00000", "form_code": "CA-HO3", "form_edition": "01-26",
+      "status": "active", "effective_date": "2026-01-01", "expiry_date": "2026-12-31",
+      "deductible_usd": 1000.0, "coverage_a_usd": 250000.0, "endorsements": ["CA-IL1"]
     }
   ]
 }

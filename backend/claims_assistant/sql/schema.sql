@@ -3,18 +3,21 @@
 -- PostgresSaver.setup() and PostgresStore.setup() when the backend starts.
 
 create table if not exists policy_forms (
-    form_code       text primary key,              -- e.g. HO-3
+    form_code       text primary key,              -- e.g. CA-HO3
     name            text not null,
     description     text not null,
     covered_perils  text[] not null
 );
 
 create table if not exists endorsements (
-    code            text primary key,              -- e.g. HO 04 54
+    code            text primary key,              -- e.g. CA-EQ1
     name            text not null,
     description     text not null,
     adds_perils     text[] not null default '{}'   -- perils this endorsement adds to the form
 );
+
+-- Set for state amendatory endorsements (CA-IL1: IL), which apply by where the home is.
+alter table endorsements add column if not exists state text;
 
 -- The people who hold policies. Registration checks last name and date of
 -- birth against this table (and the ZIP against the policy's address).
@@ -61,6 +64,11 @@ create table if not exists policies (
 );
 
 create index if not exists policies_policyholder_idx on policies (policyholder_id);
+
+-- Which edition of the form applies to this policy period, e.g. CA-HO5 07-26 (CA-CHG1 4.2).
+alter table policies add column if not exists form_edition text;
+-- Dwelling limit, shown on the declarations page when known.
+alter table policies add column if not exists coverage_a_usd numeric(12, 2);
 
 -- Which endorsements are attached to which policy (many-to-many).
 create table if not exists policy_endorsements (

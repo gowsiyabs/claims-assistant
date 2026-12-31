@@ -16,6 +16,8 @@ dependencies = [
     "pwdlib[argon2]>=0.4",
     "PyJWT>=2.10",
     "slowapi>=0.1.9",
+    "fastembed>=0.7",
+    "pypdf>=7.4",
 ]
 
 [project.optional-dependencies]
@@ -29,7 +31,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["claims_assistant"]
+packages = ["claims_assistant", "claims_assistant.rag"]
 
 [tool.setuptools.package-data]
 claims_assistant = ["sql/*.sql"]

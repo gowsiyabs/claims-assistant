@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -82,6 +83,36 @@ def get_token_minutes() -> int:
     if value <= 0:
         raise ConfigError("JWT_EXPIRE_MINUTES must be positive")
     return value
+
+
+def get_policy_docs_dir() -> Path:
+    """Folder with the policy documents and seed_forms_endorsements.json.
+
+    POLICY_DOCS_DIR wins. Otherwise the repo's policy_docs/ folder: found from
+    this file when running from source, or from the working directory
+    (backend/) after `pip install .`, as on Render.
+    """
+    load_dotenv()
+    raw = os.getenv("POLICY_DOCS_DIR", "").strip()
+    if raw:
+        return Path(raw)
+    candidates = [
+        Path(__file__).resolve().parents[2] / "policy_docs",
+        Path.cwd().parent / "policy_docs",
+        Path.cwd() / "policy_docs",
+    ]
+    for path in candidates:
+        if path.is_dir():
+            return path
+    raise ConfigError("policy_docs/ folder not found. Set POLICY_DOCS_DIR to its path.")
+
+
+def get_embedding_cache_dir() -> Path:
+    """Where fastembed keeps the downloaded model (about 70 MB). The default
+    temp folder is cleared now and then, which forces a new download."""
+    load_dotenv()
+    raw = os.getenv("EMBEDDING_CACHE_DIR", "").strip()
+    return Path(raw) if raw else Path.home() / ".cache" / "fastembed"
 
 
 def load_settings() -> Settings:

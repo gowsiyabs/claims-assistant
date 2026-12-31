@@ -1,6 +1,9 @@
 """The agent's tools. This is the whole action surface (decisions.md, decision 4).
 
 - lookup_policy: read-only.
+- search_policy_wording: read-only. Searches only the caller's own policy
+  documents (rag/index.py); the documents are chosen from the policy record,
+  never by the model.
 - create_draft_claim: automated within limits. The limits are enforced here in
   code, not in the prompt: anything above the approval threshold, with injuries
   or third parties, or with a coverage question is saved as
@@ -18,6 +21,7 @@ for the caller's own account.
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Annotated, Any, Literal
 
@@ -29,10 +33,13 @@ from pydantic import Field
 from claims_assistant.config import get_approval_threshold
 from claims_assistant.store import get_store
 
-# Homeowners loss types. Flood is excluded from homeowners policies (it needs a
-# separate flood policy), and earthquake is only covered with an endorsement.
-# A loss type that isn't in the policy's coverages goes to an adjuster as a
-# coverage question.
+log = logging.getLogger(__name__)
+
+# Homeowners loss types: the perils in the catalog (seed_forms_endorsements.json),
+# plus flood and other. Flood is excluded from homeowners policies (it needs a
+# separate flood policy); earthquake, water back-up and scheduled property need
+# an endorsement; accidental damage to belongings is only on CA-HO5. A loss type
+# that isn't in the policy's coverages goes to an adjuster as a coverage question.
 LossType = Literal[
     "dwelling",
     "personal_property",
@@ -40,13 +47,17 @@ LossType = Literal[
     "fire_smoke",
     "lightning",
     "wind_hail",
-    "water_damage",
+    "water_sudden_discharge",
+    "water_backup",
+    "freezing",
     "weight_of_snow_ice",
     "falling_object",
     "theft",
     "vandalism",
-    "flood",
+    "accidental_damage_property",
+    "scheduled_property",
     "earthquake",
+    "flood",
     "other",
 ]
 
@@ -86,6 +97,70 @@ def lookup_policy(
     if policy is None or policy.policyholder_id != policyholder_id:
         return dict(_NOT_FOUND)
     return {"found": True, "policy": policy.to_public_dict()}
+
+
+@tool
+def search_policy_wording(
+    question: Annotated[
+        str,
+        Field(description="What to look up, in plain words, e.g. 'water came up through the basement drain'"),
+    ],
+    policy_number: Annotated[str, Field(description="The policy to search, e.g. HOME-3001")],
+    policyholder_id: Annotated[str, InjectedState("policyholder_id")],
+) -> dict[str, Any]:
+    """Search the wording of one of the policyholder's own policies.
+
+    Searches only that policy's documents: its form in the edition on the
+    policy, its endorsements, its declarations page, and the claims handling
+    guide. Use it before answering any question about what the policy says,
+    covers, excludes or limits. Read-only.
+    """
+    policy = get_store().get_policy(policy_number)
+    if policy is None or policy.policyholder_id != policyholder_id:
+        return dict(_NOT_FOUND)
+    try:
+        from claims_assistant.rag.index import search_policy
+
+        hits = search_policy(policy, question)
+    except Exception:  # the search store is down or not loaded yet: say so, never guess
+        log.exception("Policy search failed for %s", policy.policy_number)
+        hits = []
+    if not hits:
+        return {
+            "found": False,
+            "message": (
+                "The policy wording could not be searched right now. Do not answer from memory. "
+                "Tell the policyholder an adjuster can explain the wording, and offer to escalate."
+            ),
+        }
+    return {
+        "found": True,
+        "policy_number": policy.policy_number,
+        "form": f"{policy.form_code} edition {policy.form_edition}",
+        "passages": [
+            {
+                "source": h.chunk.citation,
+                "kind": _PASSAGE_KINDS[h.chunk.doc_type],
+                "text": h.chunk.body,
+            }
+            for h in hits
+        ],
+        "message": (
+            "Answer only from these passages and cite each source you use, e.g. "
+            "'(CA-HO5 Section 5.3)'. Where an endorsement and the form disagree, the "
+            "endorsement controls. The claims guide is internal guidance, not part of "
+            "the contract. If the passages don't answer the question, say so. Never "
+            "decide whether this claim is covered or how much will be paid."
+        ),
+    }
+
+
+_PASSAGE_KINDS = {
+    "policy_form": "policy form",
+    "endorsement": "endorsement (changes the form)",
+    "declarations": "declarations page (this policy's limits and deductibles)",
+    "guide": "claims handling guide (guidance, not the contract)",
+}
 
 
 @tool
@@ -272,4 +347,4 @@ def _validate(
     return errors
 
 
-TOOLS = [lookup_policy, create_draft_claim, escalate_to_adjuster, save_preference]
+TOOLS = [lookup_policy, search_policy_wording, create_draft_claim, escalate_to_adjuster, save_preference]

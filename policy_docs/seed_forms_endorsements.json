@@ -1,0 +1,120 @@
+{
+  "_comment": "Product catalog: the policy forms (with their editions), endorsements and guides. store.py and db_init load the forms and endorsements from here, and the RAG ingest uses the 'document' file names. An edition applies to policy periods that start on or after its effective_date (CA-CHG1 Section 4.2). code_mapping maps old codes to CA- codes, so a search for 'HO 04 54' finds CA-EQ1.",
+  "policy_forms": [
+    {
+      "form_code": "CA-HO3",
+      "name": "Special Form",
+      "description": "Open-perils cover for the house; named perils only for belongings. Belongings paid at actual cash value.",
+      "covered_perils": [
+        "dwelling",
+        "personal_property",
+        "liability",
+        "fire_smoke",
+        "lightning",
+        "wind_hail",
+        "water_sudden_discharge",
+        "freezing",
+        "weight_of_snow_ice",
+        "falling_object",
+        "theft",
+        "vandalism"
+      ],
+      "editions": [
+        {"edition": "01-26", "effective_date": "2026-01-01", "document": "CA-HO3_special_form.pdf"}
+      ]
+    },
+    {
+      "form_code": "CA-HO5",
+      "name": "Comprehensive Form",
+      "description": "Open-perils cover for both the house and belongings, including accidental damage to belongings. Belongings paid at replacement cost.",
+      "covered_perils": [
+        "dwelling",
+        "personal_property",
+        "liability",
+        "fire_smoke",
+        "lightning",
+        "wind_hail",
+        "water_sudden_discharge",
+        "freezing",
+        "weight_of_snow_ice",
+        "falling_object",
+        "theft",
+        "vandalism",
+        "accidental_damage_property"
+      ],
+      "editions": [
+        {"edition": "01-26", "effective_date": "2026-01-01", "document": "CA-HO5_comprehensive_form.pdf"},
+        {"edition": "07-26", "effective_date": "2026-07-01", "document": "CA-HO5_comprehensive_form_07-26.pdf"}
+      ]
+    }
+  ],
+  "endorsements": [
+    {
+      "code": "CA-EQ1",
+      "name": "Earthquake",
+      "description": "Adds cover for earthquake damage, with a separate 10% deductible.",
+      "adds_perils": ["earthquake"],
+      "document": "CA-EQ1_earthquake_endorsement.pdf",
+      "edition": "01-26"
+    },
+    {
+      "code": "CA-SP1",
+      "name": "Scheduled Personal Property",
+      "description": "Covers listed valuables for their scheduled amount, anywhere, with no deductible.",
+      "adds_perils": ["scheduled_property"],
+      "document": "CA-SP1_scheduled_property_endorsement.pdf",
+      "edition": "01-26"
+    },
+    {
+      "code": "CA-WB1",
+      "name": "Water Back-Up and Sump Discharge",
+      "description": "Covers sewer or drain back-up and sump overflow, up to $10,000 (the Declarations can show $5,000 or $25,000).",
+      "adds_perils": ["water_backup"],
+      "document": "CA-WB1_water_backup_endorsement.pdf",
+      "edition": "01-26",
+      "excludes": ["CA-WB2"]
+    },
+    {
+      "code": "CA-WB2",
+      "name": "Water Back-Up and Sump Discharge, Higher Limit",
+      "description": "Covers sewer or drain back-up and sump overflow, up to a fixed $25,000.",
+      "adds_perils": ["water_backup"],
+      "document": "CA-WB2_water_backup_higher_limit_endorsement.pdf",
+      "edition": "01-26",
+      "excludes": ["CA-WB1"]
+    },
+    {
+      "code": "CA-MV1",
+      "name": "Masonry Veneer",
+      "description": "Adds earthquake cover for exterior masonry veneer, up to 10% of Coverage A. Adds nothing without CA-EQ1.",
+      "adds_perils": [],
+      "document": "CA-MV1_masonry_veneer_endorsement.pdf",
+      "edition": "01-26"
+    },
+    {
+      "code": "CA-IL1",
+      "name": "Illinois Amendatory",
+      "description": "Applies to every policy for a home in Illinois: 30 days' notice before cancelling for non-payment.",
+      "adds_perils": [],
+      "document": "CA-IL1_illinois_amendatory_endorsement.pdf",
+      "edition": "01-26",
+      "state": "IL"
+    }
+  ],
+  "guides": [
+    {
+      "code": "CA-CHG1",
+      "name": "Claims Handling Guide",
+      "description": "How adjusters handle homeowners claims. Guidance, not part of the contract.",
+      "document": "CA-CHG1_claims_handling_guide.pdf",
+      "edition": "07-26"
+    }
+  ],
+  "code_mapping": {
+    "HO-3": "CA-HO3",
+    "HO-5": "CA-HO5",
+    "HO 04 54": "CA-EQ1",
+    "HO 04 61": "CA-SP1",
+    "HO 04 95": "CA-WB1"
+  }
+}

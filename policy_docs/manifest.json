@@ -1,0 +1,136 @@
+{
+  "documents": [
+    {
+      "form_code": "CA-CHG1",
+      "name": "Claims Handling Guide for Homeowners Claims",
+      "doc_type": "guide",
+      "edition": "07-26",
+      "effective_date": "2026-07-01",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "attaches_to": [
+        "CA-HO3",
+        "CA-HO5",
+        "CA-EQ1",
+        "CA-SP1",
+        "CA-WB1",
+        "CA-WB2",
+        "CA-MV1",
+        "CA-IL1"
+      ],
+      "document": "CA-CHG1_claims_handling_guide.pdf"
+    },
+    {
+      "form_code": "CA-EQ1",
+      "replaces_code": "HO 04 54",
+      "name": "Earthquake Endorsement",
+      "doc_type": "endorsement",
+      "edition": "01-26",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "attaches_to": [
+        "CA-HO3",
+        "CA-HO5"
+      ],
+      "document": "CA-EQ1_earthquake_endorsement.pdf"
+    },
+    {
+      "form_code": "CA-HO3",
+      "replaces_code": "HO-3",
+      "name": "Sample Homeowners Policy: Special Form",
+      "doc_type": "policy_form",
+      "edition": "01-26",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "document": "CA-HO3_special_form.pdf"
+    },
+    {
+      "form_code": "CA-HO5",
+      "name": "Comprehensive Form, edition 07-26 changelog",
+      "doc_type": "changelog",
+      "edition": "07-26",
+      "effective_date": "2026-07-01",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "replaces_edition": "01-26",
+      "document": "CA-HO5_07-26_CHANGELOG.pdf"
+    },
+    {
+      "form_code": "CA-HO5",
+      "replaces_code": "HO-5",
+      "name": "Sample Homeowners Policy: Comprehensive Form",
+      "doc_type": "policy_form",
+      "edition": "01-26",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "document": "CA-HO5_comprehensive_form.pdf"
+    },
+    {
+      "form_code": "CA-HO5",
+      "replaces_code": "HO-5",
+      "name": "Sample Homeowners Policy: Comprehensive Form",
+      "doc_type": "policy_form",
+      "edition": "07-26",
+      "effective_date": "2026-07-01",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "document": "CA-HO5_comprehensive_form_07-26.pdf"
+    },
+    {
+      "form_code": "CA-IL1",
+      "name": "Illinois Amendatory Endorsement",
+      "doc_type": "endorsement",
+      "edition": "01-26",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "attaches_to": [
+        "CA-HO3",
+        "CA-HO5"
+      ],
+      "state": "IL",
+      "document": "CA-IL1_illinois_amendatory_endorsement.pdf"
+    },
+    {
+      "form_code": "CA-MV1",
+      "name": "Masonry Veneer Endorsement",
+      "doc_type": "endorsement",
+      "edition": "01-26",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "attaches_to": [
+        "CA-EQ1"
+      ],
+      "document": "CA-MV1_masonry_veneer_endorsement.pdf"
+    },
+    {
+      "form_code": "CA-SP1",
+      "replaces_code": "HO 04 61",
+      "name": "Scheduled Personal Property Endorsement",
+      "doc_type": "endorsement",
+      "edition": "01-26",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "attaches_to": [
+        "CA-HO3",
+        "CA-HO5"
+      ],
+      "document": "CA-SP1_scheduled_property_endorsement.pdf"
+    },
+    {
+      "form_code": "CA-WB1",
+      "replaces_code": "HO 04 95",
+      "name": "Water Back-Up and Sump Discharge Endorsement",
+      "doc_type": "endorsement",
+      "edition": "01-26",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "attaches_to": [
+        "CA-HO3",
+        "CA-HO5"
+      ],
+      "document": "CA-WB1_water_backup_endorsement.pdf"
+    },
+    {
+      "form_code": "CA-WB2",
+      "name": "Water Back-Up and Sump Discharge Endorsement, Higher Limit",
+      "doc_type": "endorsement",
+      "edition": "01-26",
+      "insurer": "Lakeside Demo Insurance Company (fictional)",
+      "attaches_to": [
+        "CA-HO3",
+        "CA-HO5"
+      ],
+      "document": "CA-WB2_water_backup_higher_limit_endorsement.pdf"
+    }
+  ]
+}

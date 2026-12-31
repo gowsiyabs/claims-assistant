@@ -4,7 +4,9 @@
 
 People and policies come from backend/sample_data.json, which git ignores
 (copy sample_data.example.json to start). Policy forms and endorsements come
-from store.py.
+from the catalog, policy_docs/seed_forms_endorsements.json. Forms and
+endorsements that left the catalog (such as the old HO-3 codes) are deleted
+once no policy uses them.
 
 Safe to run more than once: tables use IF NOT EXISTS, and sample rows are
 upserted, so editing sample_data.json and re-running updates them.
@@ -21,7 +23,8 @@ import os
 from pathlib import Path
 
 from claims_assistant.config import ConfigError, get_database_url
-from claims_assistant.store import ENDORSEMENTS, POLICY_FORMS, load_sample_data, sample_data_path
+from claims_assistant.catalog import get_catalog
+from claims_assistant.store import load_sample_data, sample_data_path
 
 SCHEMA_SQL = Path(__file__).parent / "sql" / "schema.sql"
 
@@ -30,7 +33,8 @@ def init_db(pool, data: dict) -> None:
     with pool.connection() as conn, conn.transaction():
         conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
 
-        for code, form in POLICY_FORMS.items():
+        catalog = get_catalog()
+        for code, form in catalog.forms.items():
             conn.execute(
                 """
                 insert into policy_forms (form_code, name, description, covered_perils)
@@ -39,19 +43,19 @@ def init_db(pool, data: dict) -> None:
                 set name = excluded.name, description = excluded.description,
                     covered_perils = excluded.covered_perils
                 """,
-                (code, form["name"], form["description"], form["covered_perils"]),
+                (code, form.name, form.description, list(form.covered_perils)),
             )
 
-        for code, e in ENDORSEMENTS.items():
+        for code, e in catalog.endorsements.items():
             conn.execute(
                 """
-                insert into endorsements (code, name, description, adds_perils)
-                values (%s, %s, %s, %s)
+                insert into endorsements (code, name, description, adds_perils, state)
+                values (%s, %s, %s, %s, %s)
                 on conflict (code) do update
                 set name = excluded.name, description = excluded.description,
-                    adds_perils = excluded.adds_perils
+                    adds_perils = excluded.adds_perils, state = excluded.state
                 """,
-                (code, e["name"], e["description"], e["adds_perils"]),
+                (code, e.name, e.description, list(e.adds_perils), e.state),
             )
 
         for h in data["policyholders"]:
@@ -70,14 +74,17 @@ def init_db(pool, data: dict) -> None:
             conn.execute(
                 """
                 insert into policies (policy_number, policyholder_id, holder_name, property_address,
-                                      form_code, status, effective_date, expiry_date, deductible_usd)
+                                      form_code, form_edition, status, effective_date, expiry_date,
+                                      deductible_usd, coverage_a_usd)
                 values (%(policy_number)s, %(policyholder_id)s, %(holder_name)s, %(property_address)s,
-                        %(form_code)s, %(status)s, %(effective_date)s, %(expiry_date)s, %(deductible_usd)s)
+                        %(form_code)s, %(form_edition)s, %(status)s, %(effective_date)s, %(expiry_date)s,
+                        %(deductible_usd)s, %(coverage_a_usd)s)
                 on conflict (policy_number) do update
                 set policyholder_id = excluded.policyholder_id, holder_name = excluded.holder_name,
                     property_address = excluded.property_address, form_code = excluded.form_code,
-                    status = excluded.status, effective_date = excluded.effective_date,
-                    expiry_date = excluded.expiry_date, deductible_usd = excluded.deductible_usd
+                    form_edition = excluded.form_edition, status = excluded.status,
+                    effective_date = excluded.effective_date, expiry_date = excluded.expiry_date,
+                    deductible_usd = excluded.deductible_usd, coverage_a_usd = excluded.coverage_a_usd
                 """,
                 p,
             )
@@ -87,6 +94,24 @@ def init_db(pool, data: dict) -> None:
                     "insert into policy_endorsements (policy_number, endorsement_code) values (%s, %s)",
                     (p["policy_number"], code),
                 )
+
+        # Old codes (HO-3, HO 04 54, ...) that no policy uses any more.
+        conn.execute(
+            """
+            delete from endorsements e
+            where e.code <> all(%s)
+              and not exists (select 1 from policy_endorsements pe where pe.endorsement_code = e.code)
+            """,
+            (list(catalog.endorsements),),
+        )
+        conn.execute(
+            """
+            delete from policy_forms f
+            where f.form_code <> all(%s)
+              and not exists (select 1 from policies p where p.form_code = f.form_code)
+            """,
+            (list(catalog.forms),),
+        )
 
 
 def main() -> None:
@@ -145,7 +170,10 @@ def main() -> None:
 
     print(f"\nLoaded from {path}:")
     for p in data["policies"]:
-        print(f"  {p['policy_number']:10} {p['policyholder_id']}  {p['holder_name']:16} {p['form_code']}  {p['status']}")
+        print(
+            f"  {p['policy_number']:10} {p['policyholder_id']}  {p['holder_name']:16} "
+            f"{p['form_code']} {p['form_edition']}  {p['status']:8} {', '.join(p['endorsements']) or '-'}"
+        )
 
 
 if __name__ == "__main__":

@@ -5,8 +5,9 @@ The tools only call the methods on `ClaimsRepo`. Two implementations exist:
 - `MemoryStore` (this file): used by tests and when DATABASE_URL is not set.
 - `PostgresRepo` (db.py): used when DATABASE_URL is set (Neon).
 
-Policy forms and endorsements (product rules) are defined below. The people
-and policies are personal data, so they are not in the code: they come from
+Policy forms and endorsements (product rules) come from the catalog
+(policy_docs/seed_forms_endorsements.json, see catalog.py). The people and
+policies are personal data, so they are not in the code: they come from
 sample_data.json (git ignores it; copy sample_data.example.json to start).
 `db_init` loads that file into Postgres, and without DATABASE_URL the
 in-memory store is built from it. Tests use tests/sample_data.json.
@@ -25,56 +26,13 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
+from claims_assistant.catalog import get_catalog
 from claims_assistant.config import get_database_url
 
-# --- Sample data ----------------------------------------------------------
-
-STANDARD_PERILS = [
-    "dwelling",
-    "personal_property",
-    "liability",
-    "fire_smoke",
-    "lightning",
-    "wind_hail",
-    "water_damage",
-    "weight_of_snow_ice",
-    "falling_object",
-    "theft",
-    "vandalism",
-]
-
-# Policy forms. Flood and earthquake are excluded from both (as on real
-# homeowners policies): flood needs a separate policy, earthquake an endorsement.
-POLICY_FORMS: dict[str, dict[str, Any]] = {
-    "HO-3": {
-        "name": "HO-3 Special Form",
-        "description": "Open-perils cover for the house; named perils for belongings. The most common homeowners form.",
-        "covered_perils": STANDARD_PERILS,
-    },
-    "HO-5": {
-        "name": "HO-5 Comprehensive Form",
-        "description": "Open-perils cover for both the house and belongings.",
-        "covered_perils": STANDARD_PERILS,
-    },
-}
-
-ENDORSEMENTS: dict[str, dict[str, Any]] = {
-    "HO 04 54": {
-        "name": "Earthquake",
-        "description": "Adds cover for earthquake damage to the house and belongings.",
-        "adds_perils": ["earthquake"],
-    },
-    "HO 04 61": {
-        "name": "Scheduled Personal Property",
-        "description": "Covers listed valuables (jewellery, art, instruments) for their scheduled value.",
-        "adds_perils": [],
-    },
-    "HO 04 95": {
-        "name": "Water Back-Up and Sump Discharge",
-        "description": "Extends water cover to sewer or drain back-up and sump pump overflow.",
-        "adds_perils": [],
-    },
-}
+# --- Product catalog ------------------------------------------------------
+#
+# Forms (with editions) and endorsements live in
+# policy_docs/seed_forms_endorsements.json; see catalog.py.
 
 # --- People and policies (from sample_data.json) ---------------------------
 
@@ -94,6 +52,11 @@ def load_sample_data(path: Path | None = None) -> dict[str, list[dict[str, Any]]
 
     A missing file gives empty lists: the app still starts, just with no
     policies. A file with mistakes raises ValueError saying what is wrong.
+
+    Each policy gets its form edition (from "form_edition", or else the
+    edition in effect when the policy period started) and any state
+    amendatory endorsement for the state in its address, even if the file
+    leaves it out (CA-CHG1 4.4: "apply it anyway").
     """
     path = path or sample_data_path()
     if not path.exists():
@@ -116,6 +79,7 @@ def load_sample_data(path: Path | None = None) -> dict[str, list[dict[str, Any]]
                 "effective_date": date.fromisoformat(p["effective_date"]),
                 "expiry_date": date.fromisoformat(p["expiry_date"]),
                 "deductible_usd": float(p["deductible_usd"]),
+                "coverage_a_usd": float(p["coverage_a_usd"]) if p.get("coverage_a_usd") is not None else None,
                 "endorsements": list(p.get("endorsements", [])),
             }
             for p in raw["policies"]
@@ -123,20 +87,35 @@ def load_sample_data(path: Path | None = None) -> dict[str, list[dict[str, Any]]
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"{path}: {type(exc).__name__}: {exc}") from None
 
+    catalog = get_catalog()
     holder_ids = {h["policyholder_id"] for h in holders}
     for p in policies:
         where = f"{path}: policy {p['policy_number']}"
         if p["policyholder_id"] not in holder_ids:
             raise ValueError(f"{where} names policyholder {p['policyholder_id']}, who isn't in policyholders")
-        if p["form_code"] not in POLICY_FORMS:
-            raise ValueError(f"{where} has form_code {p['form_code']!r}; use one of {sorted(POLICY_FORMS)}")
+        form = catalog.forms.get(p["form_code"])
+        if form is None:
+            raise ValueError(f"{where} has form_code {p['form_code']!r}; use one of {sorted(catalog.forms)}")
         if p["status"] not in POLICY_STATUSES:
             raise ValueError(f"{where} has status {p['status']!r}; use one of {list(POLICY_STATUSES)}")
-        unknown = [e for e in p["endorsements"] if e not in ENDORSEMENTS]
+        if p.get("form_edition"):
+            if form.get_edition(p["form_edition"]) is None:
+                editions = [e.edition for e in form.editions]
+                raise ValueError(f"{where} has form_edition {p['form_edition']!r}; {form.code} has {editions}")
+        else:
+            p["form_edition"] = form.edition_for(p["effective_date"]).edition
+        unknown = [e for e in p["endorsements"] if e not in catalog.endorsements]
         if unknown:
-            raise ValueError(f"{where} has unknown endorsements {unknown}; use any of {sorted(ENDORSEMENTS)}")
+            raise ValueError(f"{where} has unknown endorsements {unknown}; use any of {sorted(catalog.endorsements)}")
+        for code in p["endorsements"]:
+            clash = [other for other in catalog.endorsements[code].excludes if other in p["endorsements"]]
+            if clash:
+                raise ValueError(f"{where} has both {code} and {clash[0]}; a policy can have only one of them")
         if zip_from_address(p["property_address"]) is None:
             raise ValueError(f"{where}: property_address must end with a 5-digit ZIP code")
+        for code in catalog.state_endorsements(state_from_address(p["property_address"])):
+            if code not in p["endorsements"]:
+                p["endorsements"].append(code)
     return {"policyholders": holders, "policies": policies}
 
 
@@ -150,22 +129,32 @@ class Policy:
     property_address: str
     form_code: str
     form_name: str
+    form_edition: str  # e.g. "07-26": which wording of the form applies to this policy period
     status: str  # "active" | "lapsed" | "cancelled"
     effective_date: date
     expiry_date: date
     deductible_usd: float
     endorsements: list[dict[str, str]]  # [{"code", "name"}]
     coverages: list[str]  # form perils + perils added by endorsements
+    coverage_a_usd: float | None = None  # dwelling limit, when known
+
+    @property
+    def state(self) -> str | None:
+        return state_from_address(self.property_address)
+
+    @property
+    def endorsement_codes(self) -> list[str]:
+        return [e["code"] for e in self.endorsements]
 
     def is_in_force_on(self, day: date) -> bool:
         return self.status == "active" and self.effective_date <= day <= self.expiry_date
 
     def to_public_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "policy_number": self.policy_number,
             "holder_name": self.holder_name,
             "property_address": self.property_address,
-            "form": f"{self.form_code} ({self.form_name})",
+            "form": f"{self.form_code} {self.form_name}, edition {self.form_edition}",
             "status": self.status,
             "effective_date": self.effective_date.isoformat(),
             "expiry_date": self.expiry_date.isoformat(),
@@ -173,6 +162,9 @@ class Policy:
             "coverages": list(self.coverages),
             "deductible_usd": float(self.deductible_usd),
         }
+        if self.coverage_a_usd is not None:
+            result["coverage_a_usd"] = float(self.coverage_a_usd)
+        return result
 
 
 def merge_perils(form_perils: list[str], endorsement_perils: list[list[str]]) -> list[str]:
@@ -184,6 +176,7 @@ def merge_perils(form_perils: list[str], endorsement_perils: list[list[str]]) ->
 
 
 _ZIP_RE = re.compile(r"(\d{5})(?:-\d{4})?\s*$")
+_STATE_RE = re.compile(r"\b([A-Z]{2})\s+\d{5}(?:-\d{4})?\s*$")
 
 
 def zip_from_address(address: str) -> str | None:
@@ -192,22 +185,34 @@ def zip_from_address(address: str) -> str | None:
     return match.group(1) if match else None
 
 
-def policy_from_sample(record: dict[str, Any]) -> Policy:
-    form = POLICY_FORMS[record["form_code"]]
-    endorsements = [ENDORSEMENTS[code] | {"code": code} for code in record["endorsements"]]
+def state_from_address(address: str) -> str | None:
+    """The state before the ZIP, e.g. "..., Springfield, IL 62701" -> "IL"."""
+    match = _STATE_RE.search(address)
+    return match.group(1) if match else None
+
+
+def build_policy(record: dict[str, Any]) -> Policy:
+    """A Policy from a policies row or a sample_data.json record, with names
+    and coverages filled in from the catalog."""
+    catalog = get_catalog()
+    form = catalog.forms[record["form_code"]]
+    edition = record.get("form_edition") or form.edition_for(record["effective_date"]).edition
+    endorsements = [catalog.endorsements[code] for code in record["endorsements"]]
     return Policy(
         policy_number=record["policy_number"],
         policyholder_id=record["policyholder_id"],
         holder_name=record["holder_name"],
         property_address=record["property_address"],
-        form_code=record["form_code"],
-        form_name=form["name"],
+        form_code=form.code,
+        form_name=form.name,
+        form_edition=edition,
         status=record["status"],
         effective_date=record["effective_date"],
         expiry_date=record["expiry_date"],
-        deductible_usd=record["deductible_usd"],
-        endorsements=[{"code": e["code"], "name": e["name"]} for e in endorsements],
-        coverages=merge_perils(form["covered_perils"], [e["adds_perils"] for e in endorsements]),
+        deductible_usd=float(record["deductible_usd"]),
+        endorsements=[{"code": e.code, "name": e.name} for e in endorsements],
+        coverages=merge_perils(list(form.covered_perils), [list(e.adds_perils) for e in endorsements]),
+        coverage_a_usd=float(record["coverage_a_usd"]) if record.get("coverage_a_usd") is not None else None,
     )
 
 
@@ -225,6 +230,7 @@ class ClaimsRepo(Protocol):
     # Policyholders and login accounts (used by auth.py)
     def get_policyholder(self, policyholder_id: str) -> dict[str, Any] | None: ...
     def list_policies(self, policyholder_id: str) -> list[Policy]: ...
+    def list_all_policies(self) -> list[Policy]: ...
     def create_user(self, user: dict[str, Any]) -> dict[str, Any]: ...
     def get_user(self, user_id: int) -> dict[str, Any] | None: ...
     def get_user_by_username(self, username: str) -> dict[str, Any] | None: ...
@@ -303,6 +309,9 @@ class MemoryStore:
             key=lambda p: p.policy_number,
         )
 
+    def list_all_policies(self) -> list[Policy]:
+        return sorted(self.policies.values(), key=lambda p: p.policy_number)
+
     def create_user(self, user: dict[str, Any]) -> dict[str, Any]:
         for existing in self.users.values():
             if existing["username"].lower() == user["username"].lower():
@@ -343,7 +352,7 @@ def seed_store() -> MemoryStore:
     data = load_sample_data()
     store = MemoryStore()
     for record in data["policies"]:
-        store.policies[record["policy_number"]] = policy_from_sample(record)
+        store.policies[record["policy_number"]] = build_policy(record)
     for record in data["policyholders"]:
         store.policyholders[record["policyholder_id"]] = dict(record)
     return store
