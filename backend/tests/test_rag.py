@@ -7,6 +7,7 @@ import typing
 from datetime import date
 
 import pytest
+from pypdf import PdfReader, PdfWriter
 
 from claims_assistant.catalog import get_catalog
 from claims_assistant.config import get_policy_docs_dir
@@ -14,8 +15,9 @@ from claims_assistant.rag import embeddings, index
 from claims_assistant.rag.chunking import MAX_TOKENS, chunk_document
 from claims_assistant.rag.corpus import corpus_chunks
 from claims_assistant.rag.declarations import build_declarations
-from claims_assistant.rag.documents import Document, load_documents, parse_header, read_document
+from claims_assistant.rag.documents import Document, load_documents, load_manifest, read_document
 from claims_assistant.rag.evaluate import expected_for, policy_for
+from claims_assistant.rag.pdf import read_pdf
 from claims_assistant.rag.index import (
     MemoryIndex,
     build_memory_index,
@@ -142,12 +144,6 @@ def test_unknown_edition_is_rejected(tmp_path):
 
 # --- Reading documents --------------------------------------------------------
 
-def test_header_is_parsed_without_yaml():
-    header, body = parse_header("---\nform_code: CA-MV1\nattaches_to: [CA-EQ1, CA-HO5]\n---\n# Title\n")
-    assert header == {"form_code": "CA-MV1", "attaches_to": ["CA-EQ1", "CA-HO5"]}
-    assert body == "# Title\n"
-
-
 def test_every_catalog_document_loads_and_the_changelog_is_skipped():
     docs = load_documents(get_policy_docs_dir(), get_catalog())
     keys = {d.key for d in docs}
@@ -155,11 +151,76 @@ def test_every_catalog_document_loads_and_the_changelog_is_skipped():
     assert not any("CHANGELOG" in d.source for d in docs)
 
 
-def test_header_that_disagrees_with_the_catalog_is_an_error(tmp_path):
-    path = tmp_path / "x.md"
-    path.write_text("---\nform_code: CA-WB2\nedition: 01-26\ndoc_type: endorsement\n---\n## 1. A\ntext\n")
-    with pytest.raises(ValueError, match="catalog says 'CA-WB1'"):
-        read_document(path, "CA-WB1", "01-26", "endorsement")
+def _pdf_body(name):
+    return read_pdf(get_policy_docs_dir() / name).body
+
+
+def test_pdf_headings_and_wrapped_lines():
+    pdf = read_pdf(get_policy_docs_dir() / "CA-EQ1_earthquake_endorsement.pdf")
+    assert (pdf.code, pdf.edition, pdf.pages) == ("CA-EQ1", "01-26", 1)
+    headings = [line for line in pdf.body.splitlines() if line.startswith("#")]
+    assert headings == [
+        "## 1. What this endorsement does", "## 2. What is covered", "## 3. One earthquake",
+        "## 4. Earthquake deductible", "## 5. What is still not covered", "## 6. Earthquake claims",
+    ]
+    # One item, wrapped over two lines on the page.
+    assert ("3. Exterior masonry veneer, such as brick or stone facing that covers an outside wall, unless the "
+            "Declarations show that masonry veneer coverage was added. A chimney is not masonry veneer.") in pdf.body
+
+
+def test_pdf_page_furniture_is_not_policy_wording():
+    for doc in load_documents(get_policy_docs_dir(), get_catalog()):
+        for junk in ("LAKESIDE DEMO", "(fictional)", "SAMPLE DOCUMENT", "Page 1 of"):
+            assert junk not in doc.body, (doc.key, junk)
+
+
+def test_pdf_table_over_two_pages_is_one_table():
+    body = _pdf_body("CA-CHG1_claims_handling_guide.pdf")
+    assert body.count("| Situation | Deductible that applies | Where it comes from | Notes |") == 1
+    # From the second page, with "CA-MV1" broken over two lines in its cell.
+    assert ("| Masonry veneer damaged by earthquake, with CA-EQ1 and CA-MV1 | The earthquake deductible "
+            "| CA-MV1 Section 4 | No second deductible; veneer is part of the same earthquake |") in body
+
+
+def test_pdf_bullets_and_sub_items():
+    assert '\n- "Edition" means the version of a form' in _pdf_body("CA-CHG1_claims_handling_guide.pdf")
+    assert "1. Who is reporting.\n   a. The policyholder's name" in _pdf_body("CA-CHG1_claims_handling_guide.pdf")
+
+
+def test_pdf_sentence_goes_on_over_a_page_break():
+    # Page 1 ends at: "surface water",  and page 2 starts at: value".
+    assert '"surface water", ' in _pdf_body("CA-CHG1_claims_handling_guide.pdf").split("### 2.1")[1].split("\n\n")[1]
+
+
+def test_pdf_edition_numbers_survive():
+    old, new = _pdf_body("CA-HO5_comprehensive_form.pdf"), _pdf_body("CA-HO5_comprehensive_form_07-26.pdf")
+    assert "over a period of 30 days or more" in old and "over a period of 14 days or more" in new
+    assert "## 13. Section II: Liability coverages" in new
+
+
+def test_pdf_that_is_not_what_the_catalog_says_is_an_error(tmp_path):
+    folder = get_policy_docs_dir()
+    # CA-WB2 saved under CA-WB1's file name.
+    path = tmp_path / "CA-WB1_water_backup_endorsement.pdf"
+    path.write_bytes((folder / "CA-WB2_water_backup_higher_limit_endorsement.pdf").read_bytes())
+    with pytest.raises(ValueError, match=r"the pages say CA-WB2 \(01-26\), the catalog says CA-WB1"):
+        read_document(path, "CA-WB1", "01-26", "endorsement", load_manifest(folder))
+
+
+def _write_pdf(path, pages):
+    writer = PdfWriter()
+    for page in pages:
+        writer.add_page(page) if page is not None else writer.add_blank_page(612, 792)
+    writer.write(path)
+    return path
+
+
+def test_scanned_pdf_and_missing_pages_are_errors(tmp_path):
+    with pytest.raises(ValueError, match="run OCR"):
+        read_pdf(_write_pdf(tmp_path / "scan.pdf", [None]))
+    pages = PdfReader(get_policy_docs_dir() / "CA-HO3_special_form.pdf").pages
+    with pytest.raises(ValueError, match="missing or out of order"):
+        read_pdf(_write_pdf(tmp_path / "short.pdf", [pages[0], *pages[2:]]))
 
 
 # --- Cutting documents -----------------------------------------------------------

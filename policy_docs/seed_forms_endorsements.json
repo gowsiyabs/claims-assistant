@@ -20,7 +20,7 @@
         "vandalism"
       ],
       "editions": [
-        {"edition": "01-26", "effective_date": "2026-01-01", "document": "CA-HO3_special_form.md"}
+        {"edition": "01-26", "effective_date": "2026-01-01", "document": "CA-HO3_special_form.pdf"}
       ]
     },
     {
@@ -43,8 +43,8 @@
         "accidental_damage_property"
       ],
       "editions": [
-        {"edition": "01-26", "effective_date": "2026-01-01", "document": "CA-HO5_comprehensive_form.md"},
-        {"edition": "07-26", "effective_date": "2026-07-01", "document": "CA-HO5_comprehensive_form_07-26.md"}
+        {"edition": "01-26", "effective_date": "2026-01-01", "document": "CA-HO5_comprehensive_form.pdf"},
+        {"edition": "07-26", "effective_date": "2026-07-01", "document": "CA-HO5_comprehensive_form_07-26.pdf"}
       ]
     }
   ],
@@ -54,7 +54,7 @@
       "name": "Earthquake",
       "description": "Adds cover for earthquake damage, with a separate 10% deductible.",
       "adds_perils": ["earthquake"],
-      "document": "CA-EQ1_earthquake_endorsement.md",
+      "document": "CA-EQ1_earthquake_endorsement.pdf",
       "edition": "01-26"
     },
     {
@@ -62,7 +62,7 @@
       "name": "Scheduled Personal Property",
       "description": "Covers listed valuables for their scheduled amount, anywhere, with no deductible.",
       "adds_perils": ["scheduled_property"],
-      "document": "CA-SP1_scheduled_property_endorsement.md",
+      "document": "CA-SP1_scheduled_property_endorsement.pdf",
       "edition": "01-26"
     },
     {
@@ -70,7 +70,7 @@
       "name": "Water Back-Up and Sump Discharge",
       "description": "Covers sewer or drain back-up and sump overflow, up to $10,000 (the Declarations can show $5,000 or $25,000).",
       "adds_perils": ["water_backup"],
-      "document": "CA-WB1_water_backup_endorsement.md",
+      "document": "CA-WB1_water_backup_endorsement.pdf",
       "edition": "01-26",
       "excludes": ["CA-WB2"]
     },
@@ -79,7 +79,7 @@
       "name": "Water Back-Up and Sump Discharge, Higher Limit",
       "description": "Covers sewer or drain back-up and sump overflow, up to a fixed $25,000.",
       "adds_perils": ["water_backup"],
-      "document": "CA-WB2_water_backup_higher_limit_endorsement.md",
+      "document": "CA-WB2_water_backup_higher_limit_endorsement.pdf",
       "edition": "01-26",
       "excludes": ["CA-WB1"]
     },
@@ -88,7 +88,7 @@
       "name": "Masonry Veneer",
       "description": "Adds earthquake cover for exterior masonry veneer, up to 10% of Coverage A. Adds nothing without CA-EQ1.",
       "adds_perils": [],
-      "document": "CA-MV1_masonry_veneer_endorsement.md",
+      "document": "CA-MV1_masonry_veneer_endorsement.pdf",
       "edition": "01-26"
     },
     {
@@ -96,7 +96,7 @@
       "name": "Illinois Amendatory",
       "description": "Applies to every policy for a home in Illinois: 30 days' notice before cancelling for non-payment.",
       "adds_perils": [],
-      "document": "CA-IL1_illinois_amendatory_endorsement.md",
+      "document": "CA-IL1_illinois_amendatory_endorsement.pdf",
       "edition": "01-26",
       "state": "IL"
     }
@@ -106,7 +106,7 @@
       "code": "CA-CHG1",
       "name": "Claims Handling Guide",
       "description": "How adjusters handle homeowners claims. Guidance, not part of the contract.",
-      "document": "CA-CHG1_claims_handling_guide.md",
+      "document": "CA-CHG1_claims_handling_guide.pdf",
       "edition": "07-26"
     }
   ],

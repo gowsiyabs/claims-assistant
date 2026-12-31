@@ -17,6 +17,7 @@ dependencies = [
     "PyJWT>=2.10",
     "slowapi>=0.1.9",
     "fastembed>=0.7",
+    "pypdf>=7.4",
 ]
 
 [project.optional-dependencies]

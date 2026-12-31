@@ -99,6 +99,8 @@ The agent's `search_policy_wording(question, policy_number)` tool does this:
 3. **Merges the two lists** with reciprocal rank fusion (k = 60), and keeps one part per section.
 4. **Returns 5 chunks from the policy's documents, then 2 from the guide**, ranked separately, so the long guide can't push the contract out.
 
+The documents are PDFs, read with pypdf ([rag/pdf.py](backend/claims_assistant/rag/pdf.py)). A PDF stores only pieces of text at positions on a page, so the reader works out the structure from fonts and positions: bold numbered lines are headings, larger gaps start a new paragraph or list item, and aligned pieces are table cells. It joins tables and sentences that run over a page, and drops page headers and footers. Each file is checked against [manifest.json](policy_docs/manifest.json) and the form code, edition and page numbers printed on its pages, so a wrong file, a missing page or a scan without text stops the ingest with an error. The reader is written for this layout; another insurer's PDFs would need their own rules or a tool such as Docling.
+
 How the documents are cut ([rag/chunking.py](backend/claims_assistant/rag/chunking.py)): one chunk per numbered section, each starting with a breadcrumb (`Comprehensive Form (CA-HO5, edition 07-26) > 5. Water damage > 5.3 Continuous or repeated leakage`). Sections over 400 tokens (the model reads 512) are split at paragraph breaks, never inside a table or list item; a long table repeats its header row in each part. Tokens are counted with the model's own tokenizer.
 
 Embeddings: `BAAI/bge-small-en-v1.5` through fastembed (free, CPU, 384 dimensions, about 70 MB downloaded once). Each chunk records the model that embedded it. If the model changes, the ingest re-embeds everything; if one section's wording changes, only that chunk is re-embedded (content hash).
@@ -202,10 +204,10 @@ The tests use a scripted model, a fake embedder and in-memory storage, so they n
 | `backend/claims_assistant/tools.py` | `lookup_policy`, `search_policy_wording`, `create_draft_claim`, `escalate_to_adjuster`, `save_preference`. The $5,000 rule is enforced here |
 | `backend/claims_assistant/catalog.py` | Forms, editions, endorsements and old-code mapping, from `policy_docs/seed_forms_endorsements.json` |
 | `backend/claims_assistant/store.py` | The `sample_data.json` loader, policies, in-memory store, and the switch to Postgres |
-| `backend/claims_assistant/rag/` | Policy search: documents, chunking, declarations pages, embeddings, hybrid search, ingest, eval |
+| `backend/claims_assistant/rag/` | Policy search: PDF reading, documents, chunking, declarations pages, embeddings, hybrid search, ingest, eval |
 | `backend/claims_assistant/sql/rag_schema.sql`, `rag_hnsw.sql` | `policy_chunks` table (pgvector + full text); the optional HNSW index |
 | `backend/scripts/rag_scale_demo.py` | Filtered vector search at 100,000 rows: exact scan, HNSW, iterative scans |
-| `policy_docs/` | The fictional policy documents, the catalog and the test questions |
+| `policy_docs/` | The fictional policy documents (PDF, with `manifest.json`), the catalog and the test questions. |
 | `backend/sample_data.example.json` | Template for your private `sample_data.json` (people and policies) |
 | `backend/claims_assistant/db.py` | Neon connection pool, Postgres repo, LangGraph checkpointer and store |
 | `backend/claims_assistant/db_init.py`, `sql/schema.sql` | Create the tables and load the sample data |
